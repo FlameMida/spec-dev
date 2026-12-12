@@ -368,4 +368,4 @@ spec-dev/                            # repository root = plugin root
 
 **Author:** [FlameMida](https://github.com/FlameMida) · **License:** [MIT](LICENSE) · **History:** [CHANGELOG.md](CHANGELOG.md)
 
-Issues and pull requests are welcome. For behavior changes, update the owning spec's Requirements in the same change and run the repository's tests and release checks.
+Issues and pull requests are welcome. Default one-page specs without frontmatter freeze as historical reference after delivery; if a change affects an active guarded spec (with `spec_dev.covers` and `status: active`), update its Requirements in the same change and run the repository's tests and release checks.

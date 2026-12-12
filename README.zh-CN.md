@@ -368,4 +368,4 @@ spec-dev/                            # 仓库根即插件根
 
 **作者：** [FlameMida](https://github.com/FlameMida) · **许可证：** [MIT](LICENSE) · **详细历史：** [CHANGELOG.md](CHANGELOG.md)
 
-欢迎提交 Issue 和 Pull Request。行为变更请在同一次改动里更新所属 spec 的 Requirement，并跑通仓库的测试和发布校验。
+欢迎提交 Issue 和 Pull Request。默认无 frontmatter 的一页 spec 交付后冻结为历史参考，无需回改；若变更涉及启用了漂移守卫（带 `spec_dev.covers` 且 `status: active`）的 spec，请在同一次改动里同步其 Requirement，并跑通仓库的测试和发布校验。

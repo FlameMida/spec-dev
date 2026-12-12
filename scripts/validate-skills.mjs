@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,59 +10,64 @@ const repoRoot = path.resolve(scriptDir, "..");
 const skillRoots = [
   path.join(repoRoot, "skills"),
 ];
-const args = new Set(process.argv.slice(2));
 
-if (args.has("--help")) {
-  printUsage();
-  process.exit(0);
-}
+function main() {
+  const args = new Set(process.argv.slice(2));
 
-for (const arg of args) {
-  if (!["--help", "--size-only"].includes(arg)) {
-    console.error(`Unknown option: ${arg}`);
+  if (args.has("--help")) {
     printUsage();
-    process.exit(2);
-  }
-}
-
-try {
-  const skills = findSkills();
-  // Conservative UTF-8 byte budget, not a claim about every host's character cut.
-  const sizes = skills.map((skillPath) => ({
-    label: path.relative(repoRoot, skillPath),
-    bytes: readFileSync(path.join(skillPath, "SKILL.md")).length,
-  }));
-  const oversized = sizes.filter(({bytes}) => bytes >= 20000);
-  if (oversized.length) {
-    throw new Error("Skill entrypoints must be under 20000 UTF-8 bytes:\n" +
-      oversized.map(({label, bytes}) => `  ${label}/SKILL.md: ${bytes} bytes`).join("\n") +
-      "\nMove conditional detail into references/ and read it at the relevant step.");
-  }
-  if (args.has("--size-only")) {
-    for (const {label, bytes} of sizes) console.log(`${label}/SKILL.md: ${bytes} bytes`);
     process.exit(0);
   }
-  const quickValidate = findQuickValidate();
-  const python = resolvePython();
 
-  for (const skillPath of skills) {
-    const label = path.relative(repoRoot, skillPath);
-    const result = spawnSync(python, [quickValidate, skillPath], {
-      cwd: repoRoot,
-      encoding: "utf8",
-    });
-
-    if (result.status !== 0) {
-      const output = [result.stdout, result.stderr].filter(Boolean).join("\n").trim();
-      throw new Error(`Skill validation failed for ${label}\n${output}`);
+  for (const arg of args) {
+    if (!["--help", "--size-only"].includes(arg)) {
+      console.error(`Unknown option: ${arg}`);
+      printUsage();
+      process.exit(2);
     }
-
-    const message = result.stdout.trim();
-    console.log(`Skill validation passed: ${label}${message ? ` (${message})` : ""}`);
   }
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exit(1);
+
+  try {
+    const skills = findSkills();
+    // Conservative UTF-8 byte budget, not a claim about every host's character cut.
+    const sizes = skills.map((skillPath) => ({
+      label: path.relative(repoRoot, skillPath),
+      bytes: readFileSync(path.join(skillPath, "SKILL.md")).length,
+    }));
+    const oversized = sizes.filter(({ bytes }) => bytes >= 20000);
+    if (oversized.length) {
+      throw new Error(
+        "Skill entrypoints must be under 20000 UTF-8 bytes:\n" +
+          oversized.map(({ label, bytes }) => `  ${label}/SKILL.md: ${bytes} bytes`).join("\n") +
+          "\nMove conditional detail into references/ and read it at the relevant step.",
+      );
+    }
+    if (args.has("--size-only")) {
+      for (const { label, bytes } of sizes) console.log(`${label}/SKILL.md: ${bytes} bytes`);
+      process.exit(0);
+    }
+    const quickValidate = findQuickValidate();
+    const python = resolvePython();
+
+    for (const skillPath of skills) {
+      const label = path.relative(repoRoot, skillPath);
+      const result = spawnSync(python, [quickValidate, skillPath], {
+        cwd: repoRoot,
+        encoding: "utf8",
+      });
+
+      if (result.status !== 0) {
+        const output = [result.stdout, result.stderr].filter(Boolean).join("\n").trim();
+        throw new Error(`Skill validation failed for ${label}\n${output}`);
+      }
+
+      const message = result.stdout.trim();
+      console.log(`Skill validation passed: ${label}${message ? ` (${message})` : ""}`);
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
 }
 
 function printUsage() {
@@ -105,21 +110,47 @@ function findSkills() {
   return skills;
 }
 
-function findQuickValidate() {
+export function ensureSafeVenvDir(venvDir) {
+  let stat;
+  try {
+    stat = lstatSync(venvDir);
+  } catch (err) {
+    if (err?.code === "ENOENT") return;
+    throw err;
+  }
+  if (stat.isSymbolicLink()) {
+    throw new Error(`Refusing symlinked validation venv directory: ${venvDir}`);
+  }
+  if (!stat.isDirectory()) {
+    throw new Error(`Validation venv path is not a directory: ${venvDir}`);
+  }
+  if (process.platform !== "win32" && typeof process.getuid === "function") {
+    if (stat.uid !== process.getuid()) {
+      throw new Error(`Refusing validation venv directory not owned by current user: ${venvDir}`);
+    }
+    if ((stat.mode & 0o077) !== 0) {
+      throw new Error(`Refusing validation venv directory with insecure permissions (expected 0700): ${venvDir}`);
+    }
+  }
+}
+
+export function findQuickValidate({ env = process.env, homeDir = os.homedir() } = {}) {
   const candidates = [];
 
-  if (process.env.SKILL_CREATOR_QUICK_VALIDATE) {
-    candidates.push(process.env.SKILL_CREATOR_QUICK_VALIDATE);
+  if (env.SKILL_CREATOR_QUICK_VALIDATE) {
+    candidates.push(env.SKILL_CREATOR_QUICK_VALIDATE);
   }
 
-  if (process.env.SKILL_CREATOR_HOME) {
-    candidates.push(path.join(process.env.SKILL_CREATOR_HOME, "scripts", "quick_validate.py"));
+  if (env.SKILL_CREATOR_HOME) {
+    candidates.push(path.join(env.SKILL_CREATOR_HOME, "scripts", "quick_validate.py"));
   }
 
-  const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+  const codexHome = env.CODEX_HOME || path.join(homeDir, ".codex");
   candidates.push(path.join(codexHome, "skills", ".system", "skill-creator", "scripts", "quick_validate.py"));
-  candidates.push(path.join(os.homedir(), ".codex", "skills", ".system", "skill-creator", "scripts", "quick_validate.py"));
-  candidates.push(path.join(os.homedir(), ".cc-switch", "skills", "skill-creator", "scripts", "quick_validate.py"));
+  candidates.push(path.join(homeDir, ".codex", "skills", ".system", "skill-creator", "scripts", "quick_validate.py"));
+  candidates.push(path.join(homeDir, ".agents", "skills", "skill-creator", "scripts", "quick_validate.py"));
+  candidates.push(path.join(homeDir, ".claude", "skills", "skill-creator", "scripts", "quick_validate.py"));
+  candidates.push(path.join(homeDir, ".cc-switch", "skills", "skill-creator", "scripts", "quick_validate.py"));
 
   for (const candidate of [...new Set(candidates.map((item) => path.resolve(item)))]) {
     if (existsSync(candidate)) {
@@ -143,19 +174,23 @@ function resolvePython() {
     return directPython;
   }
 
-  const venvDir = path.join(os.tmpdir(), "spec-dev-skill-validate-venv");
+  const uidTag = typeof process.getuid === "function" ? String(process.getuid()) : "user";
+  const venvDir = path.join(os.tmpdir(), `spec-dev-skill-validate-venv-${uidTag}`);
   const venvPython = path.join(venvDir, process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 
+  ensureSafeVenvDir(venvDir);
   if (!existsSync(venvPython)) {
     // 并行运行防踩踏：先在唯一临时目录建好 venv，再 rename 到共享路径。
     // rename 失败且 venvPython 已存在 = 另一进程已就位，用它的；
-    // rename 失败且 venvPython 仍缺失 = 共享路径残留半成品，清掉后重试一次。
-    // 不先 rmSync 再 rename——那会把并发进程刚建好的 venv 误删掉。
+    // rename 失败且 venvPython 仍缺失 = 共享路径残留半成品，安全校验后清掉再重试一次。
     const staging = mkdtempSync(path.join(os.tmpdir(), "spec-dev-skill-venv-"));
+    if (process.platform !== "win32") chmodSync(staging, 0o700);
     run(directPython, ["-m", "venv", staging], "create skill validation venv");
     try {
+      ensureSafeVenvDir(venvDir);
       renameSync(staging, venvDir);
     } catch {
+      ensureSafeVenvDir(venvDir);
       if (!existsSync(venvPython)) {
         rmSync(venvDir, { recursive: true, force: true });
         try {
@@ -168,6 +203,7 @@ function resolvePython() {
       }
     }
   }
+  ensureSafeVenvDir(venvDir);
 
   const venvCheck = spawnSync(venvPython, ["-c", "import yaml"], {
     cwd: repoRoot,
@@ -195,4 +231,8 @@ function run(command, args, label) {
     const output = [result.stdout, result.stderr].filter(Boolean).join("\n").trim();
     throw new Error(`Failed to ${label}: ${command} ${args.join(" ")}\n${output}`);
   }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
 }

@@ -235,7 +235,7 @@
 - 消费：任务 1 更新后的 `guardrail/install.mjs`、`guardrail/lib/spec-data.mjs`
 - 产出：支持 `SPEC_DEV_SESSION_STATE_DIR` 的 `guardrail/session-context.mjs`；导出 `ensureSafeVenvDir` 与 `findQuickValidate`（带主模块入口守卫）的 `scripts/validate-skills.mjs`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   1. 更新 `scripts/tests/session-explain.test.mjs`（含显式改写 `S9.3`）：
      - `S9.3` 改用正常模式（非 `--explain`）+ `SPEC_DEV_SESSION_STATE_DIR` 验证同一 `session_id` + 同一 `source: "startup"` 第二次注入为空、过期/损坏后重注，且 `--explain` 对已有未过期标记如实报告 `decision: skip`（同输入同决策），但连续跑两次 `--explain` 自身绝不写盘、不压制紧随其后的真实 `startup` 注入；
@@ -246,12 +246,12 @@
      - 验证 `ensureSafeVenvDir(venvDir)` 仅对叶目录 `venvDir` 做 `lstatSync`（父目录如 macOS `/tmp` 或内部 `bin/python` 为软链均正常通过，但 `venvDir` 自身为软链或在非 `win32` 下非当前 `uid`/`0700` 时在触碰 `venvPython` 或 `rmSync` 前立即抛错拒绝）；
      - 验证 `findQuickValidate` 覆盖 `.agents/skills` 与 `.claude/skills` 候选路径。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/session-explain.test.mjs scripts/tests/validate-skills.test.mjs`
   预期：新增断言与模块导出均失败。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - `guardrail/session-context.mjs`：
     - 一次性解析非 TTY stdin JSON 取 `{ session_id, source, cwd }`，以 `cwd || process.cwd()` 定位 Git 根；改用 `import { parseFrontmatter } from "./lib/spec-data.mjs"` 统计 `statusCount` 与 `unknownStatus`；
@@ -262,16 +262,16 @@
   - `scripts/validate-skills.mjs`：加主模块执行守卫并导出 `ensureSafeVenvDir`、`findQuickValidate`；`venvDir` 改为 `path.join(os.tmpdir(), "spec-dev-skill-validate-venv-" + (process.getuid?.() ?? "user"))`，在 `existsSync(venvPython)` 和任何 `rmSync(venvDir)` 之前先调 `ensureSafeVenvDir(venvDir)`（先 `lstatSync` 拒软链，非 `win32` 且有 `getuid` 时校验 `uid` 与 `mode & 0o077 === 0`）；`findQuickValidate` 补入 `.agents/skills/skill-creator/scripts/quick_validate.py` 与 `.claude/skills/skill-creator/scripts/quick_validate.py`。
   - `guardrail/templates/{AGENTS,CLAUDE}.md.snippet`（`:10,15,33,38`）、`skills/quick-fix/references/spec-discovery.md`、`AGENTS.md:24`、`README.md:372`、`README.zh-CN.md:372`：统一写明“默认一页 spec 无 frontmatter，交付后冻结为历史背景，无需回改；启用了漂移守卫（带 `spec_dev.covers` 且 `status: active`）的 spec 在行为变更时须同提交同步”。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/session-explain.test.mjs scripts/tests/validate-skills.test.mjs scripts/tests/hook-protocol.test.mjs && node scripts/validate-skills.mjs --size-only`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "fix(guardrail): 加固临时目录安全隔离并统一一页 spec 冻结口径"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`session-explain.test.mjs` 4 项新增/更新断言失败（`--explain` 写盘、`compact` 未重注、0 active 仍提示漂移拦截、`event.cwd` 未识别），`validate-skills.test.mjs` 缺导出失败。绿：23/23 通过，`validate-skills.mjs --size-only` 通过。
 
 ---
 
