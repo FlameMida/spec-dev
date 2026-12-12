@@ -215,7 +215,7 @@ node "/实际插件目录/guardrail/install.mjs" --repo "/你的项目绝对路�
 |---|---|---|---|
 | hard | `git` | 漂移守卫、worktree、每任务提交 | 主流程不可用 |
 | hard | Node.js ≥ 18 | 契约校验、guardrail、doctor、visual-preview、`node --test` | 相关校验与预览不可用，按约定降级并报告 |
-| soft | `python3` | anysearch Python CLI | 降级到零依赖 Node CLI，再到 WebSearch / WebFetch |
+| soft | `python3` | anysearch Python CLI | 降级到零依赖 Node CLI，再到宿主自带的搜索/网页获取工具 |
 | soft | ego-lite + 官方 `ego-browser` skill | 浏览器预览、页面验收和诊断 | 按官方指引接入；受影响的浏览器项标为 `unverified` |
 | soft | 项目已有 Playwright Test / k6 / Lighthouse | 确定性 E2E 与专项检查 | 使用适用的既有工具，或将对应项标为 `unverified` |
 | soft | `codex` CLI、`skill-creator` | 仅本仓库开发与发布校验 | 对应开发检查软跳过 |
@@ -235,7 +235,7 @@ node "/实际插件目录/guardrail/install.mjs" --repo "/你的项目绝对路�
 - **从原型到真实页面。** 定稿原型连同组件映射归档在 `spec/assets/`；界面任务带着定稿屏，转绿后与实际页面并排对照。原型里模拟的结果仍需真实证据。
 - **只读子代理与 brief。** 探索 brief（`skills/requirement-analysis/references/explorer-brief.md`）、外部研究 brief（`skills/requirement-analysis/references/external-research-brief.md`）和审查 brief（`skills/executing-plans/references/reviewer-brief.md`）随 skill 分发。没有子代理能力时，主线程按同一份 brief 完成并注明不是独立执行。
 - **薄壳 skill，按需加载。** 每条规则只有一个定义点，模板和 brief 在用到前才加载。
-- **如实降级。** 不强制任何外部 MCP。浏览器操作通过官方 `ego-browser` skill 使用 ego-lite；anysearch 从 Python CLI 降级到 Node CLI，再到 WebSearch / WebFetch。缺工具时结果标 `unverified`，绝不算通过。
+- **如实降级。** 不强制任何外部 MCP。浏览器操作通过官方 `ego-browser` skill 使用 ego-lite；anysearch 从 Python CLI 降级到 Node CLI，再到宿主自带的搜索/网页获取工具。缺工具时结果标 `unverified`，绝不算通过。
 
 你的项目里典型的产物结构：
 

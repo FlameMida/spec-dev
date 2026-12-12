@@ -49,7 +49,7 @@ description: >-
 node "${CLAUDE_SKILL_DIR}/scripts/detect-env.mjs" --cwd <项目根>
 ```
 
-`${CLAUDE_SKILL_DIR}` 是本 skill 的目录，宿主没有替换时取 skill 所在目录。输出含技术栈、各项目的框架、配置和目录；多项目仓库按各自的项目根执行，只处理选中检查需要的项目。
+`${CLAUDE_SKILL_DIR}` 是本 skill 的目录，宿主没有替换时，把整个 `${CLAUDE_SKILL_DIR}` 换成该 skill 的真实目录路径后再执行，不要当作空 shell 环境变量求值。输出含技术栈、各项目的框架、配置和目录；多项目仓库按各自的项目根执行，只处理选中检查需要的项目。
 
 浏览器操作统一使用 ego-lite：先读取官方 `ego-browser` skill，执行 `ego-browser skill` 并完整读取当前版本指南，再按指南操作。接入与缺失处理见 [browser-setup.md](references/browser-setup.md)。缺工具、网络或账号时记 unverified，不假装执行成功，也不自动开启会写入外部业务的操作。
 

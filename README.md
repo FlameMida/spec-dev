@@ -215,7 +215,7 @@ Skill text describes capabilities (asking the user, subagents, progress tools, i
 |---|---|---|---|
 | hard | `git` | drift guard, worktrees, per-task commits | main workflows unavailable |
 | hard | Node.js ≥ 18 | contract validation, guardrail scripts, doctor, visual-preview, `node --test` | related validation and preview unavailable; degrade and report as documented |
-| soft | `python3` | anysearch Python CLI | falls back to the zero-dependency Node CLI, then WebSearch / WebFetch |
+| soft | `python3` | anysearch Python CLI | falls back to the zero-dependency Node CLI, then the host's built-in search/fetch tools |
 | soft | ego-lite + official `ego-browser` skill | browser previews, page acceptance, and diagnosis | follow the official setup guide; affected browser checks remain `unverified` |
 | soft | existing Playwright Test / k6 / Lighthouse | deterministic E2E and specialist checks | run applicable existing tools, or mark the row `unverified` |
 | soft | `codex` CLI, `skill-creator` | repository development and release checks only | corresponding development checks skip softly |
@@ -235,7 +235,7 @@ For browser work, install [ego-lite and its official `ego-browser` skill](https:
 - **From prototype to running page.** Approved prototypes are archived under `spec/assets/` with a component mapping. UI tasks carry their prototype screens and compare the built page with them once green. Outcomes mocked in a prototype still need real evidence.
 - **Read-only subagents with briefs.** The explorer brief (`skills/requirement-analysis/references/explorer-brief.md`), external research brief (`skills/requirement-analysis/references/external-research-brief.md`), and reviewer brief (`skills/executing-plans/references/reviewer-brief.md`) ship with the skills. Without subagents, the main thread follows the same brief and says the work was not independent.
 - **Thin skills, loaded on demand.** Each rule has one home, and templates and briefs load right before they are needed.
-- **Honest degradation.** No external MCP is required. Browser work uses ego-lite through the official `ego-browser` skill; anysearch falls back from the Python CLI to the Node CLI, then to WebSearch / WebFetch. A missing tool yields `unverified`, never a pass.
+- **Honest degradation.** No external MCP is required. Browser work uses ego-lite through the official `ego-browser` skill; anysearch falls back from the Python CLI to the Node CLI, then to the host's built-in search/fetch tools. A missing tool yields `unverified`, never a pass.
 
 A typical artifact layout in your project:
 

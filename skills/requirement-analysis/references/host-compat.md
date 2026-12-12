@@ -39,11 +39,10 @@ skill 只依赖 `skills/` 目录里的文件。brief、模板和脚本都随 ski
 - 子代理失败或没完成：先缩小范围重试 1 次，再失败由主线程接管。平台标记完成不代替对结果的判断。
 - 主线程明显降质（反复遗忘既定结论、同一个错误反复出现、上下文告急）时，在最近的阶段边界把产物落盘并提交，再继续或重开会话。
 
-### Codex
+### Claude Code 与 Codex 预览服务差异
 
-- 沙箱默认禁网时，搜索工具都不可用就降级为 `rg` 加本地文件阅读，并告诉用户。
-- workspace-write 沙箱里一般可以直接 `git commit`，但 `.git/hooks/` 和 `.codex/` 只读。提交因沙箱策略失败时，请用户授权或自行提交，文件照常落盘。
-- visual-preview 的服务器脚本会检测 `CODEX_CI` 并自动切到前台模式。
+- **Claude Code**：`visual-preview` 的 `start-server.sh` 默认自行后台化；在 Windows 下会自动切到前台阻塞模式，需在 `Bash` 工具调用中加 `run_in_background: true`，随后从 `$STATE_DIR/server-info` 读取 URL。
+- **Codex**：沙箱默认禁网时，搜索工具都不可用就降级为 `rg` 加本地文件阅读，并告诉用户。workspace-write 沙箱里一般可以直接 `git commit`，但 `.git/hooks/` 和 `.codex/` 只读；提交因沙箱策略失败时，请用户授权或自行提交，文件照常落盘。`visual-preview` 的 `start-server.sh` 检测到 `CODEX_CI` 会自动切到前台阻塞模式——须使用宿主的持久后台命令会话启动并从 `$STATE_DIR/server-info` 读取 URL，不要用同步命令在前台阻塞等待。
 
 ### Grok Build 与 Pi
 
@@ -52,7 +51,7 @@ skill 只依赖 `skills/` 目录里的文件。brief、模板和脚本都随 ski
 
 ### skill 自己的脚本与其他 skill 的文件
 
-- skill 运行自己目录下的脚本时写 `${CLAUDE_SKILL_DIR}`。Claude Code 会把它替换成该 skill 的绝对目录；其他宿主不替换，取宿主加载该 skill 时给出的目录。用到它的地方都带着这句兜底，不需要先读本文件。
+- skill 运行自己目录下的脚本时写 `${CLAUDE_SKILL_DIR}`。Claude Code 会把它替换成该 skill 的绝对目录；其他宿主未替换时，必须先把整个 `${CLAUDE_SKILL_DIR}` 换成该 skill 的真实目录路径后再执行，不要当作空 shell 环境变量求值。用到它的地方都带着这句兜底，不需要先读本文件。
 - 引用其他 skill 的单个文件（模板、brief、契约）时直接给相对路径；需要另一个 skill 的整套流程时按名称加载。
 
 ### 插件命令

@@ -295,7 +295,7 @@
 - 消费：任务 3 更新后的 `README*` 与守卫 snippet
 - 产出：12 个非 vendored skill 统一的文首适配段；收紧禁词与全集合校验后的 `host-compat.test.mjs`、`search-clause.test.mjs`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   1. `scripts/tests/host-compat.test.mjs`：
      - 断言全部非 vendored `skills/*/SKILL.md` 不匹配 `/^\/[A-Za-z]+>/m`（捕获 `/m>` 且不误伤 `<HARD-GATE>`），且**动态遍历全部 12 个非 vendored skill** 断言均含逐字一致的 `> **宿主适配**：...` 行；
@@ -304,12 +304,12 @@
   2. `scripts/tests/search-clause.test.mjs`：改为除显式豁免集 `['using-git-worktrees', 'ddd-lifecycle', 'wtf']` 外，其余全部 9 个非 vendored skill（含 `requirement-analysis`）必须包含逐字一致的 `> **外部搜索统一入口**：...` 行。
   3. `scripts/tests/update-vendored.test.mjs:26`：将 `/WebSearch\/WebFetch/` 断言更新为宿主中性降级表述（断言不含 `WebSearch` / `WebFetch` 且含 `宿主自带的搜索`）。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/host-compat.test.mjs scripts/tests/search-clause.test.mjs scripts/tests/update-vendored.test.mjs`
   预期：3 个测试文件均在目标断言处失败。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - `skills/requirement-analysis/SKILL.md:7`：`/m> 输出语言：` → `> 输出语言：`。
   - `commands/status.md:7`：删去 `工具 shell 受 RTK 规则约束时加 rtk proxy。`（保留 `scripts/status.mjs`、`未重新验收`、`未知不等于没有` 等既有短语）。
@@ -320,17 +320,17 @@
     - `skills/visual-preview/scripts/frame-template.html:433` 改为 `请回到对话窗口回复任意消息`。
   - **严格按顺序更新 `anysearch` 描述**：先修改 `scripts/update-vendored-skill.mjs:34` 将 `降级 WebSearch/WebFetch` 改为 `降级宿主自带的搜索/网页获取工具` → 运行 `node scripts/update-vendored-skill.mjs --skill anysearch --normalize` 生成 `skills/anysearch/SKILL.md` → 再同步修改 `skills/anysearch/agents/openai.yaml:3`、`README.md:218,238`（保持 4 列依赖表结构不变）、`README.zh-CN.md:218,238`、`guardrail/templates/{AGENTS,CLAUDE}.md.snippet:51`。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/host-compat.test.mjs scripts/tests/search-clause.test.mjs scripts/tests/update-vendored.test.mjs scripts/tests/plugin-root.test.mjs scripts/tests/ui-prototype-fidelity.test.mjs scripts/tests/status-entry.test.mjs && node scripts/validate-skills.mjs --size-only`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   暂存全部变更（含配对的 `skills/anysearch/SKILL.md` 与 `skills/anysearch/agents/openai.yaml`），对未改 description 的非 vendored `SKILL.md` 使用豁免提交：
   `SKIP_OPENAI_SYNC_CHECK=1 git commit -m "refactor(skills): 清除跨宿主私有名称泄漏并统一全部 skill 宿主适配段"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`host-compat.test.mjs` 与 `update-vendored.test.mjs` 4 条断言失败（`visual-preview` 含 `run_in_background`/`CODEX_CI`、4 skill 缺宿主适配段、`commands/status.md` 含 `rtk proxy`、`anysearch` 含 `WebSearch/WebFetch`）。绿：39/39 通过，`validate-skills.mjs --size-only` 通过。
 
 ---
 

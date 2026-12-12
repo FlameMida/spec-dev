@@ -23,7 +23,8 @@ test("normalize 注入 anysearch 中文 description（含触发与降级说明�
   assert.match(fm, /description: >-\n  实时网页搜索/, "应使用中文描述");
   assert.doesNotMatch(fm, /Real-time web search|Use when/, "不应恢复英文描述");
   assert.match(fm, /联网搜索/, "缺中文触发词");
-  assert.match(fm, /WebSearch\/WebFetch/, "缺降级说明");
+  assert.doesNotMatch(fm, /WebSearch|WebFetch/, "不应残留宿主专有搜索工具名");
+  assert.match(fm, /宿主自带的搜索/, "缺降级说明");
 });
 
 test("退役 skill 不再进入同步流程", () => {

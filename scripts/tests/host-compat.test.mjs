@@ -77,16 +77,40 @@ test('宿主专有工具名只出现在 host-compat', () => {
     const name = rel(file);
     if (name === HOST_COMPAT) continue;
     assert.doesNotMatch(readFileSync(file, 'utf8'),
-      /AskUserQuestion|TaskCreate|TaskUpdate|update_plan|spawn_agent|wait_agent|EnterWorktree|subagent_type/, name);
+      /AskUserQuestion|TaskCreate|TaskUpdate|update_plan|spawn_agent|wait_agent|EnterWorktree|subagent_type|run_in_background|CODEX_CI|WebSearch|WebFetch/, name);
   }
 });
 
-test('宿主适配段在各入口逐字一致', () => {
+test('所有非 vendored skill 入口无行首坏标签且宿主适配段逐字一致', () => {
   const canonical = raw(HOST_COMPAT).split('\n').find(line => line.startsWith('> **宿主适配**：'));
   assert.ok(canonical, 'host-compat.md 缺宿主适配段');
   for (const pattern of [/提问/, /子代理/, /进度/, /按名称加载/]) assert.match(canonical, pattern);
-  for (const skill of ['requirement-analysis', 'writing-plans', 'executing-plans', 'using-git-worktrees', 'quick-fix', 'acceptance-qa', 'exploring', 'clarifying'])
-    assert.ok(raw(`skills/${skill}/SKILL.md`).split('\n').includes(canonical), skill);
+  assert.equal(skills.length, 12, '预期 12 个非 vendored skill');
+  for (const skill of skills) {
+    const text = raw(`skills/${skill}/SKILL.md`);
+    assert.doesNotMatch(text, /^\/[A-Za-z]+>/m, `skills/${skill}/SKILL.md 含行首损坏标签`);
+    assert.ok(text.split('\n').includes(canonical), `skills/${skill}/SKILL.md 缺统一宿主适配段`);
+  }
+});
+
+test('命令、anysearch 描述、README、守卫模板与预览横幅无宿主私有残留', () => {
+  const commandFiles = readdirSync(path.join(root, 'commands'))
+    .filter(f => f.endsWith('.md'))
+    .map(f => `commands/${f}`);
+  const checked = [
+    ...commandFiles,
+    'skills/anysearch/SKILL.md',
+    'skills/anysearch/agents/openai.yaml',
+    'README.md',
+    'README.zh-CN.md',
+    'guardrail/templates/AGENTS.md.snippet',
+    'guardrail/templates/CLAUDE.md.snippet',
+  ];
+  for (const file of checked) {
+    const text = raw(file);
+    assert.doesNotMatch(text, /rtk proxy|WebSearch|WebFetch/, `${file} 不应包含私有或宿主专有工具名`);
+  }
+  assert.doesNotMatch(raw('skills/visual-preview/scripts/frame-template.html'), /Claude Code \/ Codex CLI/);
 });
 
 test('计划与执行主链不用跨 skill 文件链接', () => {
