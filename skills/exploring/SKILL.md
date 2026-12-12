@@ -34,8 +34,6 @@ description: >-
 
 ## 怎么聊
 
-本代理自己收到 `spec-dev collaboration: enabled` 时，另按 [模型协作增强](../requirement-analysis/references/model-collaboration.md) 执行；它不把探索变成实施，也不要求探索得出方案。
-
 - 先读相关代码和文档，再开口。项目的词汇表和以前的决定按 [context-reuse.md](../requirement-analysis/references/context-reuse.md) 查。开场简短说明你依据的假设和还缺的信息；没读到的历史数字或决定就说不知道。
 - 目标、范围不清楚时先按 clarifying 的提问规则问清；清楚了就直接探索。
 - 平时多给方向让用户挑，不连续追问。只有遇到互斥、不能同时探、用户不选就没法继续的选择时，才一次一题地问，问完回到开放讨论。

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { assertCodexHooks } from '../lib/codex-hook-check.mjs';
 
 const pluginId = 'spec-dev@spec-agent-skills';
-const expectedEvents = ['sessionStart', 'sessionStart', 'userPromptSubmit', 'subagentStart'];
+const expectedEvents = ['sessionStart'];
 function fixture() {
   const hooks = expectedEvents.map((eventName, i) => ({
     pluginId, eventName, key: `hook-${i}`, enabled: true, trustStatus: 'untrusted',
@@ -14,7 +14,7 @@ function fixture() {
   };
 }
 test('loaded hooks agree with the plugin page and remain untrusted', () => {
-  assert.equal(assertCodexHooks(fixture(), { pluginId, expectedEvents }), 4);
+  assert.equal(assertCodexHooks(fixture(), { pluginId, expectedEvents }), 1);
 });
 test('installed files and skills cannot substitute for an empty hook inventory', () => {
   const data = fixture();

@@ -36,6 +36,8 @@ test('installed guard is self-contained and installs only the drift hooks',t=>{
   const dir=path.join(f.root,'scripts/spec-dev');
   assert.deepEqual(readdirSync(path.join(dir,'lib')).sort(),['git-view.mjs','spec-data.mjs']);
   assert.ok(!existsSync(path.join(dir,'task-binding.mjs')));
+  assert.ok(!existsSync(path.join(dir,'model-context.mjs')));
+  assert.ok(!existsSync(path.join(dir,'model-collaboration.md')));
   for(const file of readdirSync(path.join(dir,'lib')))assert.doesNotMatch(readFileSync(path.join(dir,'lib',file),'utf8'),/from ['"](?:\.\.\/){2}|\/Users\/|plugins\/cache/);
   assert.deepEqual(readdirSync(path.join(f.root,'.githooks')).sort(),['pre-commit','pre-push']);
   const local=(...args)=>spawnSync(process.execPath,[path.join(dir,'check-spec-drift.mjs'),...args],{cwd:f.root,encoding:'utf8'});

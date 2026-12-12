@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,15 +51,17 @@ for (const installed of [false, true]) {
     for (const [host, file] of configs) {
       for (const [event, groups] of Object.entries(read(file).hooks)) {
         if (['PreToolUse', 'Stop'].includes(event)) continue;
-        if (host === 'codex') assert.ok(['SessionStart', 'UserPromptSubmit', 'SubagentStart'].includes(event));
+        assert.equal(event, 'SessionStart', `${host} ${file} should only declare SessionStart lifecycle hook, got ${event}`);
         for (const hook of groups.flatMap(group => group.hooks)) {
-          const input = { hook_event_name: event, source: 'startup', model: 'glm-4.7', to_model: 'glm-4.7', ...(event === 'SubagentStart' ? { agent_id: 'child' } : {}) };
+          assert.ok(hook.command.includes('session-context.mjs'), `unexpected lifecycle hook command: ${hook.command}`);
+          assert.ok(!hook.command.includes('model-context.mjs'), `retired model-context hook must not remain: ${hook.command}`);
+          const input = { hook_event_name: event, source: 'startup' };
           const output = run(hook.command, [], dir, {
             shell: true, input: JSON.stringify(input),
-            env: { ...env, CLAUDE_PLUGIN_ROOT: root, SPEC_DEV_COLLABORATION_STATE_DIR: path.join(dir, 'state') },
+            env: { ...env, CLAUDE_PLUGIN_ROOT: root },
           });
           const context = contextOutput(output, event);
-          assert.match(context, hook.command.includes('session-context.mjs') ? /1 spec\(s\): 1 active/ : /collaboration: enabled/);
+          assert.match(context, /1 spec\(s\): 1 active/);
         }
       }
     }
@@ -133,6 +135,52 @@ test('reinstallation migrates the owned blocking Stop command and preserves cust
   assert.equal(commands.length, 2);
   assert.deepEqual(commands[0], { type: 'command', command: legacy + ' --warn-only', timeout: 27 });
   assert.deepEqual(commands[1], custom);
+});
+
+test('reinstallation removes legacy model-context hooks and scripts while preserving custom hooks', t => {
+  const dir = fixture(t);
+  const claudeFile = path.join(dir, '.claude/settings.json');
+  const codexFile = path.join(dir, '.codex/hooks.json');
+  const scriptsDir = path.join(dir, 'scripts/spec-dev');
+  mkdirSync(path.dirname(claudeFile), { recursive: true });
+  mkdirSync(path.dirname(codexFile), { recursive: true });
+  mkdirSync(scriptsDir, { recursive: true });
+  writeFileSync(path.join(scriptsDir, 'model-context.mjs'), '// legacy\n');
+  writeFileSync(path.join(scriptsDir, 'model-collaboration.md'), '# legacy\n');
+  const legacyClaude = 'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/model-context.mjs" --host claude';
+  const legacyCodex = 'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/model-context.mjs" --host codex';
+  const customHook = { type: 'command', command: 'echo custom-user-hook' };
+  const nonCommandHook = { type: 'prompt', prompt: 'custom non-command hook' };
+  writeFileSync(claudeFile, JSON.stringify({
+    hooks: {
+      SessionStart: [{ hooks: [{ type: 'command', command: legacyClaude, timeout: 10 }, customHook, nonCommandHook] }],
+      UserPromptSubmit: [{ hooks: [{ type: 'command', command: legacyClaude, timeout: 10 }] }],
+      SubagentStart: [{ hooks: [{ type: 'command', command: legacyClaude, timeout: 10 }] }],
+      PostModelSwitch: [{ hooks: [{ type: 'command', command: legacyClaude, timeout: 10 }] }],
+    },
+  }));
+  writeFileSync(codexFile, JSON.stringify({
+    hooks: {
+      SessionStart: [{ hooks: [{ type: 'command', command: legacyCodex, timeout: 10 }] }],
+      UserPromptSubmit: [{ hooks: [{ type: 'command', command: legacyCodex, timeout: 10 }, customHook] }],
+      SubagentStart: [{ hooks: [{ type: 'command', command: legacyCodex, timeout: 10 }] }],
+    },
+  }));
+  run(process.execPath, [path.join(root, 'guardrail/install.mjs'), '--repo', dir, '--no-git-hook', '--no-ci'], dir);
+  assert.ok(!existsSync(path.join(scriptsDir, 'model-context.mjs')), 'legacy model-context.mjs must be removed');
+  assert.ok(!existsSync(path.join(scriptsDir, 'model-collaboration.md')), 'legacy model-collaboration.md must be removed');
+  const claude = read(claudeFile).hooks;
+  const codex = read(codexFile).hooks;
+  assert.doesNotMatch(JSON.stringify(claude), /model-context\.mjs/);
+  assert.doesNotMatch(JSON.stringify(codex), /model-context\.mjs/);
+  assert.equal(claude.UserPromptSubmit, undefined, 'empty legacy UserPromptSubmit key must be removed');
+  assert.equal(claude.SubagentStart, undefined, 'empty legacy SubagentStart key must be removed');
+  assert.equal(claude.PostModelSwitch, undefined, 'empty legacy PostModelSwitch key must be removed');
+  const claudeSessionHooks = claude.SessionStart.flatMap(g => g.hooks);
+  assert.ok(claudeSessionHooks.some(h => h.command === customHook.command), 'custom command hook preserved');
+  assert.ok(claudeSessionHooks.some(h => h.type === 'prompt' && h.prompt === nonCommandHook.prompt), 'non-command hook preserved');
+  assert.equal(codex.SubagentStart, undefined, 'empty legacy Codex SubagentStart key must be removed');
+  assert.deepEqual(codex.UserPromptSubmit.flatMap(g => g.hooks), [customHook], 'Codex custom UserPromptSubmit hook preserved');
 });
 
 test('advisory audit reports diagnostic exceptions as one visible nonblocking message', t => {

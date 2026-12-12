@@ -6,11 +6,9 @@
 // 装什么：
 //   scripts/spec-dev/check-spec-drift.mjs   核心校验器
 //   scripts/spec-dev/session-context.mjs    会话上下文注入脚本（含守卫健康自检）
-//   scripts/spec-dev/model-context.mjs      按实际模型启用协作增强（无 spec 也适用）
-//   scripts/spec-dev/model-collaboration.md 共享规则的安装副本
 //   scripts/spec-dev/migrate-to-spec-dev.mjs 历史产物迁移脚本（docs/ → .spec-dev/）
-//   .claude/settings.json                   合并漂移守卫与模型生命周期 hooks（Claude Code）
-//   .codex/hooks.json                       合并漂移守卫与模型生命周期 hooks（Codex）
+//   .claude/settings.json                   合并漂移守卫与会话上下文 hooks（Claude Code）
+//   .codex/hooks.json                       合并漂移守卫与会话上下文 hooks（Codex）
 //   CLAUDE.md / AGENTS.md                    追加/更新守卫软提示段（标记块内幂等替换）
 //   .githooks/{pre-commit,pre-push}          版本化 git hooks + git config core.hooksPath（除非 --no-git-hook；
 //                                            已设 core.hooksPath 时写入既有目录，不改配置）
@@ -48,13 +46,11 @@ mkdirSync(scriptsDir, { recursive: true });
 copyFileSync(path.join(HERE, "check-spec-drift.mjs"), path.join(scriptsDir, "check-spec-drift.mjs"));
 mkdirSync(path.join(scriptsDir,"lib"),{recursive:true});
 for(const name of ['git-view','spec-data'])copyFileSync(path.join(HERE,'lib',name+'.mjs'),path.join(scriptsDir,'lib',name+'.mjs'));
-// Task binding was removed: drop the copies an earlier install left behind.
-for(const stale of ['task-binding.mjs','lib/task-binding.mjs','lib/task-scopes.mjs','lib/record-data.mjs','lib/write-paths.mjs'])rmSync(path.join(scriptsDir,stale),{force:true});
+// Task binding and model-scoped collaboration were removed: drop the copies an earlier install left behind.
+for(const stale of ['task-binding.mjs','lib/task-binding.mjs','lib/task-scopes.mjs','lib/record-data.mjs','lib/write-paths.mjs','model-context.mjs','model-collaboration.md'])rmSync(path.join(scriptsDir,stale),{force:true});
 copyFileSync(path.join(HERE, "session-context.mjs"), path.join(scriptsDir, "session-context.mjs"));
-copyFileSync(path.join(HERE, "model-context.mjs"), path.join(scriptsDir, "model-context.mjs"));
-copyFileSync(path.resolve(HERE, "../skills/requirement-analysis/references/model-collaboration.md"), path.join(scriptsDir, "model-collaboration.md"));
 copyFileSync(path.join(HERE, "migrate-to-spec-dev.mjs"), path.join(scriptsDir, "migrate-to-spec-dev.mjs"));
-done.push("scripts/spec-dev/{check-spec-drift,session-context,model-context,migrate-to-spec-dev}.mjs + model-collaboration.md + lib/");
+done.push("scripts/spec-dev/{check-spec-drift,session-context,migrate-to-spec-dev}.mjs + lib/");
 
 // 2) Claude settings.json —— 深合并 hooks
 mergeJsonHooks(
@@ -116,6 +112,38 @@ function mergeJsonHooks(file, newHooks, description) {
   const cur = existsSync(file) ? readJson(file) : {};
   if (description && !cur.description) cur.description = description;
   cur.hooks = cur.hooks || {};
+  // Pre-pass: strip retired model-context.mjs hooks across all events (including
+  // events no longer in newHooks) and delete groups/event keys only when this
+  // removal emptied them.
+  for (const [event, groups] of Object.entries(cur.hooks)) {
+    if (!Array.isArray(groups)) continue;
+    let eventRemoved = false;
+    const keptGroups = [];
+    for (const group of groups) {
+      if (!group || !Array.isArray(group.hooks)) {
+        keptGroups.push(group);
+        continue;
+      }
+      const keptHooks = group.hooks.filter(
+        (hook) =>
+          !(
+            hook?.type === "command" &&
+            typeof hook.command === "string" &&
+            hook.command.includes("scripts/spec-dev/model-context.mjs")
+          ),
+      );
+      if (keptHooks.length !== group.hooks.length) {
+        eventRemoved = true;
+        if (keptHooks.length > 0) keptGroups.push({ ...group, hooks: keptHooks });
+      } else {
+        keptGroups.push(group);
+      }
+    }
+    if (eventRemoved) {
+      if (keptGroups.length > 0) cur.hooks[event] = keptGroups;
+      else delete cur.hooks[event];
+    }
+  }
   for (const [event, groups] of Object.entries(newHooks)) {
     cur.hooks[event] = cur.hooks[event] || [];
     // Upgrade only our exact legacy Stop command; preserve custom commands,

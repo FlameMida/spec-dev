@@ -24,8 +24,11 @@ test("npm / Pi package excludes repository specs and retains plugin runtime file
   const files = pack.files.map(({ path: name }) => name);
   const leaked = files.filter((name) => name.split("/").includes(".spec-dev"));
   assert.equal(leaked.length, 0, `repository specs leaked into npm package: ${leaked.slice(0, 3).join(", ")}`);
-  for (const name of ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "hooks/hooks.json", "hooks/codex-hooks.json", "guardrail/install.mjs", "guardrail/model-context.mjs", "skills/requirement-analysis/references/model-collaboration.md", "scripts/validate-output.mjs", "skills/exploring/SKILL.md", "LICENSE"]) {
+  for (const name of ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "hooks/hooks.json", "hooks/codex-hooks.json", "guardrail/install.mjs", "scripts/validate-output.mjs", "skills/exploring/SKILL.md", "LICENSE"]) {
     assert.ok(files.includes(name), `missing runtime file: ${name}`);
+  }
+  for (const retired of ["guardrail/model-context.mjs", "guardrail/model-policy.md", "skills/requirement-analysis/references/model-collaboration.md", "scripts/tests/model-collaboration.test.mjs"]) {
+    assert.ok(!files.includes(retired), `retired model-isolation file leaked into npm package: ${retired}`);
   }
 });
 
@@ -59,6 +62,7 @@ test("distribution resolves runner paths inside a running step, not job-level en
   const dir = temporary(t);
   const workflow = readFileSync(path.join(root, '.github/workflows/distribution.yml'), 'utf8');
   assert.doesNotMatch(workflow.split('    steps:')[0], /\$\{\{\s*runner\./);
+  assert.doesNotMatch(workflow, /model-collaboration\.test\.mjs/);
   const step = workflow.split('      - name: Set package directory\n')[1]?.split('      - name:')[0];
   assert.ok(step, 'missing runtime directory initialization');
   const command = step.split('        run: ')[1].trim();
@@ -89,14 +93,9 @@ test("built plugin is self-contained; Git publication excludes specs, updates sa
   for (const name of portableFiles) {
     assert.deepEqual(readFileSync(path.join(gitDistribution, name)), readFileSync(path.join(distribution, name)), name);
   }
-  const context = spawnSync(process.execPath, [path.join(distribution, 'guardrail/model-context.mjs'), '--host', 'codex'], {
-    cwd: dir, encoding: 'utf8',
-    env: { PATH: process.env.PATH, SPEC_DEV_COLLABORATION_STATE_DIR: path.join(dir, 'model-state') },
-    input: JSON.stringify({ session_id: 'distributed', hook_event_name: 'SessionStart', source: 'startup', model: 'gpt-6' }),
-  });
-  assert.equal(context.status, 0, context.stderr);
-  assert.match(context.stdout, /collaboration: enabled/);
-  assert.match(context.stdout, /最后答复/);
+  for (const retired of ['guardrail/model-context.mjs', 'guardrail/model-policy.md', 'skills/requirement-analysis/references/model-collaboration.md']) {
+    assert.ok(!existsSync(path.join(distribution, retired)), `retired file leaked into distribution: ${retired}`);
+  }
   const noticeRepo = path.join(dir, 'notice-repo');
   mkdirSync(path.join(noticeRepo, '.specs/demo'), { recursive: true });
   run('git', ['init', '-q'], noticeRepo);

@@ -129,34 +129,34 @@
 - 消费：无
 - 产出：`hooks/{hooks,codex-hooks}.json`（仅 `SessionStart` 调用 `session-context.mjs`）；`guardrail/install.mjs`（`mergeJsonHooks` 先对 `Object.entries(cur.hooks)` 做独立 pre-pass，自动移除 `model-context.mjs` 条目及因此变空的 group/事件键）
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   - 在 `scripts/tests/hook-protocol.test.mjs`：更新第 53–62 行生命周期循环断言（仅保留 `SessionStart` / `session-context.mjs`，移除 `SPEC_DEV_COLLABORATION_STATE_DIR` 与 `/collaboration: enabled/`）；新增 `reinstallation removes legacy model-context hooks and scripts while preserving custom hooks` 用例——预置含 `SessionStart`、`UserPromptSubmit`、`SubagentStart`、`PostModelSwitch` 的 `model-context.mjs` 命令、用户自定义命令及无 `.command` 非命令型 hook，且 `scripts/spec-dev/{model-context.mjs,model-collaboration.md}` 存在，运行 `guardrail/install.mjs` 后断言两份旧文件已删除、所有 `model-context.mjs` hook 及因此变空的 `UserPromptSubmit`/`SubagentStart`/`PostModelSwitch` 键已移除、用户自定义与非命令型 hook 完好保留。
   - 更新 `scripts/tests/codex-hook-check.test.mjs:6,17` 的 `expectedEvents` 为 `['sessionStart']`（数量为 `1`）。
   - 更新 `scripts/tests/distribution.test.mjs`：从第 27 行移除 `guardrail/model-context.mjs` 与 `model-collaboration.md` 并改为断言分发包**不含**这几个已删文件及 `.github/workflows/distribution.yml` 不引用 `model-collaboration.test.mjs`，删除第 92–99 行对 `guardrail/model-context.mjs` 的 `spawnSync` 调用。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/hook-protocol.test.mjs scripts/tests/codex-hook-check.test.mjs scripts/tests/distribution.test.mjs`
   预期：因 `model-context.mjs` 仍存在于 hooks、安装器、CI 工作流与分发包中而断言失败。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - 删除 `guardrail/model-context.mjs`、`guardrail/model-policy.md`、`skills/requirement-analysis/references/model-collaboration.md`、`scripts/tests/model-collaboration.test.mjs`；从 `.github/workflows/distribution.yml:46` 移除 `scripts/tests/model-collaboration.test.mjs`。
   - 从 `hooks/hooks.json`、`hooks/codex-hooks.json`、`guardrail/templates/claude-settings.json`、`guardrail/templates/codex-hooks.json` 移除全部 `model-context.mjs` 命令与 `UserPromptSubmit`/`SubagentStart`/`PostModelSwitch` 段，更新 `description`。
   - 在 `guardrail/install.mjs`：清理顶部注释与第 54–57 行拷贝/日志，将 `'model-context.mjs'`、`'model-collaboration.md'` 加入 `stale` 列表；在 `mergeJsonHooks` 遍历 `newHooks` **之前**独立遍历 `Object.entries(cur.hooks)`：仅过滤 `hook?.type === 'command' && typeof hook.command === 'string' && hook.command.includes('scripts/spec-dev/model-context.mjs')` 的条目，仅在确实因移除该条目使某 group 或事件数组变空时才删除该空 group/事件键。
   - 删除 `skills/{clarifying,exploring,quick-fix}/SKILL.md` 中引用 `model-collaboration.md` 的整段（不合入任何替代句子），精确删除上述 3 份 `evals.json` 中的 4 个 `model-*` 对象（核对 JSON 合法性）；同步更新 `README.md:205,239`、`README.zh-CN.md:205,239`（Grok 行仅保留 `SessionStart 不向模型注入上下文`）、`guardrail/README*.md` 与 `scripts/tests/guard-install.test.mjs`。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/hook-protocol.test.mjs scripts/tests/codex-hook-check.test.mjs scripts/tests/guard-install.test.mjs scripts/tests/distribution.test.mjs && node scripts/check-plugin.mjs && node scripts/validate-skills.mjs --size-only && SKIP_OPENAI_SYNC_CHECK=1 node scripts/check-openai-sync.mjs`
   预期：全部通过；除 `CHANGELOG.md`、`.spec-dev/`、`guardrail/install.mjs` 迁移清理字面量与 `hook-protocol.test.mjs`/`distribution.test.mjs` 防回归断言外，全仓无 `model-context|model-policy|model-collaboration|SPEC_DEV_COLLABORATION` 残留。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `SKIP_OPENAI_SYNC_CHECK=1 git commit -m "refactor(guardrail): 移除按模型隔离 Claude 的协作增强机制及生命周期 hooks"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`hook-protocol.test.mjs` / `distribution.test.mjs` 6 条断言失败（`model-context.mjs` 仍在 hooks、安装器、CI 与分发包中）。绿：28/28 通过，静态快检通过，全仓无非法残留（3 份 `evals.json` 实际含 5 条 `model-*` 均已删除）。
 
 ---
 

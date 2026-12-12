@@ -202,7 +202,7 @@ The installer is idempotent. The default one-page spec has no frontmatter, so it
 |---|---|---|---|---|
 | Claude Code | ✅ marketplace `skills[]` | ✅ generic subagents + briefs inside skills | ✅ plugin injection; guardrail install available | `.claude-plugin/` |
 | Codex | ✅ directory auto-discovery | ✅ generic subagents + briefs inside skills | ✅ codex-hooks; trust required | `.codex-plugin/` |
-| Grok Build | ✅ Claude-compatible (official claim) | ✅ same as Claude Code; behavior subject to actual acceptance | ⚠️ hook support differs; SessionStart does not inject model context, PostModelSwitch is unsupported | reuses `.claude-plugin/` |
+| Grok Build | ✅ Claude-compatible (official claim) | ✅ same as Claude Code; behavior subject to actual acceptance | ⚠️ hook support differs; SessionStart does not inject context into the model | reuses `.claude-plugin/` |
 | Pi | ✅ `package.json` `pi.skills` | ⚠️ requires the `pi-subagents` extension; otherwise the main thread does the work and says so | ❌ requires a separate TS extension adaptation | `package.json` |
 | Agent Plugins 1.0.0 | ✅ root `plugin.json` + `skills/` | — outside the portable standard | — outside the portable standard | `plugin.json` |
 | Skills only (copy or sync the `skills/` directory) | ✅ full workflow | depends on the host; otherwise the main thread does the work and says so | — no hooks, commands, or guard scripts | the host's own skills directory |
@@ -236,7 +236,6 @@ For browser work, install [ego-lite and its official `ego-browser` skill](https:
 - **Read-only subagents with briefs.** The explorer brief (`skills/requirement-analysis/references/explorer-brief.md`), external research brief (`skills/requirement-analysis/references/external-research-brief.md`), and reviewer brief (`skills/executing-plans/references/reviewer-brief.md`) ship with the skills. Without subagents, the main thread follows the same brief and says the work was not independent.
 - **Thin skills, loaded on demand.** Each rule has one home, and templates and briefs load right before they are needed.
 - **Honest degradation.** No external MCP is required. Browser work uses ego-lite through the official `ego-browser` skill; anysearch falls back from the Python CLI to the Node CLI, then to WebSearch / WebFetch. A missing tool yields `unverified`, never a pass.
-- **Model-scoped extras.** When an enabled hook reports it, GPT / Codex and Kimi / Moonshot / GLM get extra goal-tracking and delivery-omission checks; Claude and unknown models do not. See the [model policy](guardrail/model-policy.md).
 
 A typical artifact layout in your project:
 

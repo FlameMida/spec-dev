@@ -202,7 +202,7 @@ node "/实际插件目录/guardrail/install.mjs" --repo "/你的项目绝对路�
 |---|---|---|---|---|
 | Claude Code | ✅ marketplace `skills[]` | ✅ 通用子代理 + skill 内 brief | ✅ 插件注入；可安装 guardrail | `.claude-plugin/` |
 | Codex | ✅ 目录自动发现 | ✅ 通用子代理 + skill 内 brief | ✅ codex-hooks；需要信任 | `.codex-plugin/` |
-| Grok Build | ✅ 兼容 Claude（官方声明） | ✅ 与 Claude Code 相同；以实际验收为准 | ⚠️ hook 支持有差异；SessionStart 不注入模型上下文，不支持 PostModelSwitch | 复用 `.claude-plugin/` |
+| Grok Build | ✅ 兼容 Claude（官方声明） | ✅ 与 Claude Code 相同；以实际验收为准 | ⚠️ hook 支持有差异；SessionStart 不向模型注入上下文 | 复用 `.claude-plugin/` |
 | Pi | ✅ `package.json` `pi.skills` | ⚠️ 需要 `pi-subagents` 扩展；否则由主线程完成并注明 | ❌ 需要单独的 TS 扩展适配 | `package.json` |
 | Agent Plugins 1.0.0 | ✅ 根级 `plugin.json` + `skills/` | — 不在便携标准内 | — 不在便携标准内 | `plugin.json` |
 | 只装 skills（复制或同步 `skills/` 目录） | ✅ 流程完整可用 | 取决于宿主；没有则由主线程完成并注明 | — 无 hooks、命令与守卫脚本 | 宿主自己的 skills 目录 |
@@ -236,7 +236,6 @@ node "/实际插件目录/guardrail/install.mjs" --repo "/你的项目绝对路�
 - **只读子代理与 brief。** 探索 brief（`skills/requirement-analysis/references/explorer-brief.md`）、外部研究 brief（`skills/requirement-analysis/references/external-research-brief.md`）和审查 brief（`skills/executing-plans/references/reviewer-brief.md`）随 skill 分发。没有子代理能力时，主线程按同一份 brief 完成并注明不是独立执行。
 - **薄壳 skill，按需加载。** 每条规则只有一个定义点，模板和 brief 在用到前才加载。
 - **如实降级。** 不强制任何外部 MCP。浏览器操作通过官方 `ego-browser` skill 使用 ego-lite；anysearch 从 Python CLI 降级到 Node CLI，再到 WebSearch / WebFetch。缺工具时结果标 `unverified`，绝不算通过。
-- **按实际模型启用增强。** 在 hook 已启用并明确返回状态时，GPT / Codex、Kimi / Moonshot / GLM 会加载目标保持与交付遗漏检查；Claude 和未知模型不启用。详见[模型策略](guardrail/model-policy.md)。
 
 你的项目里典型的产物结构：
 

@@ -42,8 +42,6 @@ flowchart TD
 
 ### 步骤 1：弄清问题，确认是小修
 
-本代理自己收到 `spec-dev collaboration: enabled` 时，另按 [模型协作增强](../requirement-analysis/references/model-collaboration.md) 执行；没收到就忽略。
-
 先弄清要修什么。开始前按 [context-reuse.md](../requirement-analysis/references/context-reuse.md) 查两件事：是否已有实现、以前是否否决过；项目有词汇表就先读。用户已经做过的决定直接采用。
 
 **先确认这是小修。** 请求其实是新功能、牵涉多个子系统，或用户还没决定要不要做时，建议改用 requirement-analysis（需要设计）或 exploring（还没决定），由用户选。
