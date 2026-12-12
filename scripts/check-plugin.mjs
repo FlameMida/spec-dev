@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDistribution } from "./build-distribution.mjs";
 import { inspectCodexHooks, assertCodexHooks } from "./lib/codex-hook-check.mjs";
+import { validateFileAgainstSchema } from "./validate-output.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const defaultRoot = path.resolve(scriptDir, "..");
@@ -40,6 +41,7 @@ for (let i = 0; i < argv.length; i++) {
 
 try {
   assertManifestVersionsInSync();
+  assertRootPluginSchema();
   assertSkillsListedInMarketplace();
   assertNoSymlinks(repoRoot);
   console.log("Plugin package checks passed.");
@@ -99,6 +101,17 @@ function assertManifestVersionsInSync() {
       `Manifest versions are out of sync:\n- ${versionSources
         .map((s) => `${s.label}: ${s.version}`)
         .join("\n- ")}`,
+    );
+  }
+}
+
+function assertRootPluginSchema() {
+  const errors = validateFileAgainstSchema("agent-plugin-1.0.0", path.join(repoRoot, "plugin.json"));
+  if (errors.length > 0) {
+    throw new Error(
+      `Root plugin.json failed agent-plugin-1.0.0 schema validation:\n${errors
+        .map((e) => `- ${e.path}: expected ${e.expected}, got ${e.actual}`)
+        .join("\n")}`,
     );
   }
 }

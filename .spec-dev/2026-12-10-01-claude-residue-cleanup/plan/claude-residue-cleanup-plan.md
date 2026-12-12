@@ -469,7 +469,7 @@
 - 消费：任务 1 与任务 6 更新后的 `scripts/check-plugin.mjs`、`package.json`
 - 产出：`scripts/validate-output.mjs` 导出 `validate(value, schema, pathLabel, errors)` 与 `validateFileAgainstSchema(schemaName, jsonFile)`；不含 `scripts/tests/` 的 `package.json` `"files"`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   1. `scripts/tests/validate-keywords.test.mjs`：
      - 导入 `validate` 测试：`type: "integer"` 接受 `3`、拒绝 `3.5`，且 `minimum`/`maximum` 对 `integer` 及无 `type` 的 `if/then` 分支均生效；`Object.hasOwn` 不把 `toString`/`constructor` 原型属性当成字段存在；乱序键对象在 `const` 与 `enum` 中语义相等时通过、不等时失败且 `enum` 错误信息输出 JSON 字面量而非 `[object Object]`；
@@ -477,12 +477,12 @@
   2. `scripts/tests/distribution.test.mjs`：
      - 断言 `npm pack --dry-run` 与 `build-distribution.mjs`（`portable` 和 `git` 两种格式）产物中均**不包含**任何 `scripts/tests/` 路径，同时 `scripts/check-plugin.mjs`、`scripts/status.mjs`、`scripts/doctor.mjs`、`scripts/validate-output.mjs`、`scripts/lib/`、`scripts/schemas/` 均完整保留。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/validate-keywords.test.mjs scripts/tests/distribution.test.mjs`
   预期：`validate-output.mjs` 无导出 / `integer` 失败、`check-plugin.mjs` 未验 schema 放行非法 `plugin.json`、`npm pack` 包含 `scripts/tests/` 失败。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - 删除 `scripts/tests/skill-streamlining-T12.test.mjs` 与 `scripts/tests/fixtures/skill-instruction-streamlining-cases.json`。
   - 更新 `scripts/tests/workflow-slimming-T01.test.mjs:16`：将 `plan/progress.yaml` 替换为 `plan/x-plan.md`；从 `.gitignore:4` 移除 `**/.think_state.json`。
@@ -490,16 +490,16 @@
   - 在 `scripts/check-plugin.mjs` 中**无条件**调用 `validateFileAgainstSchema("agent-plugin-1.0.0", path.join(targetRoot, "plugin.json"))`；更新 `scripts/schemas/README.md` 去掉过期的运行期子代理调用描述，保留 `## 契约清单`、`## 新增 schema` 标题与表格行格式。
   - 更新 `package.json` 的 `"files"`：将 `"scripts/"` 替换为 `"scripts/*.mjs"`、`"scripts/lib/"`、`"scripts/schemas/"`。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/validate-keywords.test.mjs scripts/tests/distribution.test.mjs scripts/tests/workflow-slimming-T01.test.mjs scripts/tests/plugin-root.test.mjs && node scripts/check-plugin.mjs`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "refactor(scripts): 移除空转测试夹具、接入 schema 校验并将测试移出分发包"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`validate-keywords.test.mjs` 因 `validate-output.mjs` 未导出失败，`distribution.test.mjs` 2 条断言因 `scripts/tests/` 泄漏进 `npm pack` 与分发目录失败。绿：24/24 通过，`check-plugin.mjs` 通过。
 
 ---
 

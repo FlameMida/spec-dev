@@ -13,5 +13,5 @@ test("S7.1 证据与验收产物被忽略",()=>{
 test("S7.2 报告、spec 与 plan 仍被跟踪",()=>{
   assert.equal(ignored('.spec-dev/2099-01-01-01-x/acceptance/acceptance-report.md'),false);
   assert.equal(ignored('.spec-dev/2099-01-01-01-x/spec/x-design.md'),false);
-  assert.equal(ignored('.spec-dev/2099-01-01-01-x/plan/progress.yaml'),false);
+  assert.equal(ignored('.spec-dev/2099-01-01-01-x/plan/x-plan.md'),false);
 });

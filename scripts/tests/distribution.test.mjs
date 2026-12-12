@@ -24,9 +24,11 @@ test("npm / Pi package excludes repository specs and retains plugin runtime file
   const files = pack.files.map(({ path: name }) => name);
   const leaked = files.filter((name) => name.split("/").includes(".spec-dev"));
   assert.equal(leaked.length, 0, `repository specs leaked into npm package: ${leaked.slice(0, 3).join(", ")}`);
-  for (const name of ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "hooks/hooks.json", "hooks/codex-hooks.json", "guardrail/install.mjs", "scripts/validate-output.mjs", "skills/exploring/SKILL.md", "LICENSE"]) {
+  for (const name of ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json", "hooks/hooks.json", "hooks/codex-hooks.json", "guardrail/install.mjs", "scripts/check-plugin.mjs", "scripts/status.mjs", "scripts/doctor.mjs", "scripts/validate-output.mjs", "scripts/lib/codex-hook-check.mjs", "scripts/schemas/agent-plugin-1.0.0.json", "skills/exploring/SKILL.md", "LICENSE"]) {
     assert.ok(files.includes(name), `missing runtime file: ${name}`);
   }
+  const leakedTests = files.filter((name) => name.startsWith("scripts/tests/"));
+  assert.deepEqual(leakedTests, [], `test files leaked into npm package: ${leakedTests.slice(0, 3).join(", ")}`);
   for (const retired of ["guardrail/model-context.mjs", "guardrail/model-policy.md", "skills/requirement-analysis/references/model-collaboration.md", "scripts/tests/model-collaboration.test.mjs"]) {
     assert.ok(!files.includes(retired), `retired model-isolation file leaked into npm package: ${retired}`);
   }
@@ -95,6 +97,12 @@ test("built plugin is self-contained; Git publication excludes specs, updates sa
   }
   for (const retired of ['guardrail/model-context.mjs', 'guardrail/model-policy.md', 'skills/requirement-analysis/references/model-collaboration.md']) {
     assert.ok(!existsSync(path.join(distribution, retired)), `retired file leaked into distribution: ${retired}`);
+  }
+  assert.ok(!existsSync(path.join(distribution, 'scripts/tests')), 'scripts/tests must not ship in portable distribution');
+  assert.ok(!existsSync(path.join(gitDistribution, 'scripts/tests')), 'scripts/tests must not ship in git distribution');
+  for (const retained of ['scripts/check-plugin.mjs', 'scripts/status.mjs', 'scripts/doctor.mjs', 'scripts/validate-output.mjs', 'scripts/lib/codex-hook-check.mjs', 'scripts/schemas/agent-plugin-1.0.0.json']) {
+    assert.ok(existsSync(path.join(distribution, retained)), `portable distribution missing ${retained}`);
+    assert.ok(existsSync(path.join(gitDistribution, retained)), `git distribution missing ${retained}`);
   }
   const noticeRepo = path.join(dir, 'notice-repo');
   mkdirSync(path.join(noticeRepo, '.specs/demo'), { recursive: true });

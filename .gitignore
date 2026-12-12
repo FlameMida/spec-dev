@@ -1,7 +1,6 @@
 /.idea/
 .DS_Store
 /.worktrees/
-**/.think_state.json
 
 # spec-dev execution 仅作临时产物，验收收口后删除；只有验收报告进 git
 .spec-dev/**/execution/
