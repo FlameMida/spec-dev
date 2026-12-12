@@ -122,3 +122,11 @@ test('a fresh clone pushes a draft-then-active history through the installed hoo
   writeFileSync(path.join(clone,'src/app.mjs'),'drift');localGit('add','src/app.mjs');
   assert.notEqual(localGit('commit','-qm','drift after delivery').status,0,'the delivered spec guards later changes');
 });
+test('install inserts a newline after a single-line shebang hook without trailing LF',t=>{
+  const f=workflowFixture(t,{status:'draft'});f.git('config','--unset','core.hooksPath');
+  f.put('.githooks/pre-commit','#!/bin/sh');chmodSync(path.join(f.root,'.githooks/pre-commit'),0o755);
+  const r=install(f);assert.equal(r.status,0,r.stderr);
+  const content=readFileSync(path.join(f.root,'.githooks/pre-commit'),'utf8');
+  assert.ok(content.startsWith('#!/bin/sh\n'),`single-line shebang was corrupted: ${JSON.stringify(content.slice(0,40))}`);
+  f.put('notes.txt','works\n');f.git('add','notes.txt');f.git('commit','-qm','commit works with single-line shebang');
+});

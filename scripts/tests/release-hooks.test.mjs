@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -124,4 +124,56 @@ test('release dry-run only previews and the retired automatic mode cannot mutate
   assert.equal(f.git('rev-parse', 'HEAD'), head);
   assert.equal(f.git('tag', '-l'), '');
   assert.deepEqual(f.calls(), []);
+});
+
+test('check-plugin --root ignores symlinks inside .worktrees, .spec-dev, and .pi', t => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'spec-dev-check-plugin-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const put = (rel, body) => {
+    const p = path.join(dir, rel);
+    mkdirSync(path.dirname(p), { recursive: true });
+    writeFileSync(p, body);
+  };
+  put('plugin.json', JSON.stringify({
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+    name: 'demo-plugin',
+    version: '1.0.0',
+  }, null, 2) + '\n');
+  put('.claude-plugin/plugin.json', JSON.stringify({ name: 'demo-plugin', version: '1.0.0' }, null, 2) + '\n');
+  put('.claude-plugin/marketplace.json', JSON.stringify({
+    metadata: { version: '1.0.0' },
+    plugins: [{ name: 'spec-dev', skills: ['./skills/demo'] }],
+  }, null, 2) + '\n');
+  put('.codex-plugin/plugin.json', JSON.stringify({ name: 'demo-plugin', version: '1.0.0' }, null, 2) + '\n');
+  put('package.json', JSON.stringify({ name: 'demo-plugin', version: '1.0.0' }, null, 2) + '\n');
+  put('skills/demo/SKILL.md', '---\nname: demo\ndescription: demo\n---\n# Demo\n');
+  for (const ignored of ['.worktrees/demo', '.spec-dev/tmp', '.pi/cache']) {
+    mkdirSync(path.join(dir, ignored), { recursive: true });
+    symlinkSync('/nonexistent/target', path.join(dir, ignored, 'broken-link'));
+  }
+  const res = spawnSync(process.execPath, [path.join(root, 'scripts/check-plugin.mjs'), '--root', dir], { encoding: 'utf8', env });
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+});
+
+test('release --dry-run ignores non-version tags when computing changelog range', t => {
+  const f = fixture(t);
+  f.git('tag', '-a', 'v1.0.0', '-m', 'v1.0.0');
+  f.put('feat.txt', 'hello\n');
+  f.git('add', 'feat.txt');
+  f.git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'feat(cli): keep changelog entry');
+  f.git('tag', 'test-tag');
+  const out = f.ok(f.run(process.execPath, ['scripts/release.mjs', 'patch', '--dry-run']));
+  assert.match(out, /keep changelog entry/, `non-version tag truncated changelog range:\n${out}`);
+});
+
+test('release rolls back commit, index, and files when git tag fails after commit', t => {
+  const f = fixture(t), prevHead = f.git('rev-parse', 'HEAD'), before = f.snapshot();
+  f.git('config', 'tag.gpgSign', 'true');
+  f.git('config', 'gpg.program', '/nonexistent-gpg');
+  const result = f.run(process.execPath, ['scripts/release.mjs', 'patch']);
+  assert.notEqual(result.status, 0, 'release must fail when git tag fails');
+  assert.equal(f.git('rev-parse', 'HEAD'), prevHead, 'HEAD must be reset back to prevHead');
+  assert.deepEqual(f.snapshot(), before, 'version files must be restored');
+  assert.equal(f.git('status', '--porcelain'), '', 'working tree and index must be clean after rollback');
+  assert.equal(f.git('tag', '-l'), '');
 });

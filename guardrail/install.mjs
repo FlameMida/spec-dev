@@ -243,7 +243,7 @@ function installGitHooks(repo) {
         let next;
         if (cur.startsWith("#!")) {
           const nl = cur.indexOf("\n");
-          next = nl === -1 ? cur + guard : cur.slice(0, nl + 1) + guard + cur.slice(nl + 1);
+          next = nl === -1 ? cur + "\n" + guard : cur.slice(0, nl + 1) + guard + cur.slice(nl + 1);
         } else {
           next = "#!/bin/sh\n" + guard + "\n" + cur;
         }

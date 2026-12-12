@@ -8,27 +8,35 @@ import { buildDistribution } from "./build-distribution.mjs";
 import { inspectCodexHooks, assertCodexHooks } from "./lib/codex-hook-check.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(scriptDir, "..");
+const defaultRoot = path.resolve(scriptDir, "..");
 const CODEX_TIMEOUT_MS = 120_000;
 
 // 扁平结构：仓库根即插件根，跳过与插件分发无关的目录
-const ignoredNames = new Set([".DS_Store", ".git", ".idea", "node_modules"]);
-const args = new Set(process.argv.slice(2));
+const ignoredNames = new Set([".DS_Store", ".git", ".idea", ".pi", ".spec-dev", ".worktrees", "node_modules"]);
+const argv = process.argv.slice(2);
+let codexValidate = false;
+let repoRoot = defaultRoot;
 
-if (args.has("--help")) {
-  printUsage();
-  process.exit(0);
-}
-
-for (const arg of args) {
-  if (!["--codex-validate"].includes(arg)) {
+for (let i = 0; i < argv.length; i++) {
+  const arg = argv[i];
+  if (arg === "--help") {
+    printUsage();
+    process.exit(0);
+  } else if (arg === "--codex-validate") {
+    codexValidate = true;
+  } else if (arg === "--root") {
+    if (!argv[i + 1]) {
+      console.error("Missing value for --root");
+      printUsage();
+      process.exit(2);
+    }
+    repoRoot = path.resolve(argv[++i]);
+  } else {
     console.error(`Unknown option: ${arg}`);
     printUsage();
     process.exit(2);
   }
 }
-
-const codexValidate = args.has("--codex-validate");
 
 try {
   assertManifestVersionsInSync();
@@ -45,12 +53,13 @@ try {
 }
 
 function printUsage() {
-  console.log(`Usage: node scripts/check-plugin.mjs [--codex-validate]
+  console.log(`Usage: node scripts/check-plugin.mjs [--root <dir>] [--codex-validate]
 
 Verifies that the five plugin manifests share the same version and that the
 plugin package contains no symlinks.
 
 Options:
+  --root <dir>       Validate the specified plugin root instead of this repository.
   --codex-validate   Install the Git distribution in isolated Codex state, then verify hooks/list and plugin/read without trusting or running hooks.`);
 }
 

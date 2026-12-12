@@ -1,16 +1,21 @@
 #!/usr/bin/env node
 // spec-dev doctor：平台 / guardrail / 注入标记 / SessionStart hook 挂载（含注入决策回放）/ anysearch（含双副本歧义与版本滞后）健康诊断。
-// 用法：node scripts/doctor.mjs [--json]   退出码：0 健康或仅提示；1 存在需修复项。
+// 用法：node scripts/doctor.mjs [--json] [--root <plugin-root>]   退出码：0 健康或仅提示；1 存在需修复项。
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const argv = process.argv.slice(2);
+const rootIdx = argv.indexOf("--root");
+const pluginRoot =
+  rootIdx !== -1 && argv[rootIdx + 1]
+    ? path.resolve(argv[rootIdx + 1])
+    : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = process.env.DOCTOR_HOME || homedir();
 const cwd = process.cwd();
-const json = process.argv.includes("--json");
+const json = argv.includes("--json");
 const report = {};
 let needsFix = false;
 
@@ -61,33 +66,38 @@ const markerState = (file) => {
 report.markers = { "CLAUDE.md": markerState("CLAUDE.md"), "AGENTS.md": markerState("AGENTS.md") };
 if (Object.values(report.markers).includes("broken")) needsFix = true;
 
-// 4. SessionStart hook 挂载：声明式 hooks.json 状态 + 会话注入决策回放（重放 session-context --explain：同输入同决策）
-let declarative = "missing";
-try {
-  const hooksJson = JSON.parse(readFileSync(path.join(pluginRoot, "hooks/hooks.json"), "utf8"));
-  const sessionStart = hooksJson?.hooks?.SessionStart;
-  declarative = Array.isArray(sessionStart) && sessionStart.length > 0 ? "ok" : "declared-empty";
-} catch {
-  declarative = existsSync(path.join(pluginRoot, "hooks/hooks.json")) ? "declared-empty" : "missing";
-}
+// 4. SessionStart hook 挂载：声明式 hooks.json / codex-hooks.json 状态 + 会话注入决策回放（重放 session-context --explain：同输入同决策）
+const inspectHooksManifest = (relPath) => {
+  const file = path.join(pluginRoot, relPath);
+  try {
+    const hooksJson = JSON.parse(readFileSync(file, "utf8"));
+    const sessionStart = hooksJson?.hooks?.SessionStart;
+    return Array.isArray(sessionStart) && sessionStart.length > 0 ? "ok" : "declared-empty";
+  } catch {
+    return existsSync(file) ? "declared-empty" : "missing";
+  }
+};
+const declarative = inspectHooksManifest("hooks/hooks.json");
+const codexDeclarative = inspectHooksManifest("hooks/codex-hooks.json");
 const explain = spawnSync("node", [path.join(pluginRoot, "guardrail/session-context.mjs"), "--explain"], {
   cwd,
   encoding: "utf8",
 });
+const hooksOk = declarative === "ok" && codexDeclarative === "ok";
 report.hooks = {
   declarative,
+  codexDeclarative,
   injectionReplay: ((explain.stdout || "") + (explain.stderr || "")).trim() || "（--explain 未实现或无输出 / no output）",
-  hint:
-    declarative === "ok"
-      ? ""
-      : "插件级 hooks/hooks.json 缺失或 SessionStart 声明为空：装载平台（Claude Code / Grok Build）不会自动注入会话上下文——重装插件恢复；git 闸门不受影响（guardrail/install.mjs 独立提供）。/ Plugin-level SessionStart hook missing or empty; reinstall the plugin. The git gate is unaffected (provided by guardrail/install.mjs).",
+  hint: hooksOk
+    ? ""
+    : "插件级 hooks/hooks.json 或 hooks/codex-hooks.json 缺失或 SessionStart 声明为空：Claude Code / Codex 不会自动注入会话上下文——重装插件恢复；git 闸门不受影响（guardrail/install.mjs 独立提供）。/ Plugin-level SessionStart hook missing or empty for Claude Code or Codex; reinstall the plugin. The git gate is unaffected (provided by guardrail/install.mjs).",
 };
-if (declarative !== "ok") needsFix = true;
+if (!hooksOk) needsFix = true;
 
 // 5. anysearch：内嵌可用性 / 独立副本歧义 / 版本滞后
 const embedded = path.join(pluginRoot, "skills/anysearch");
 const duplicates = [];
-for (const base of [".claude/skills", ".codex/skills"]) {
+for (const base of [".claude/skills", ".codex/skills", ".agents/skills", ".pi/agent/skills"]) {
   const p = path.join(HOME, base);
   if (!existsSync(p)) continue;
   try {
@@ -115,7 +125,7 @@ const dupHint = duplicates.length
   : "";
 const lagHint =
   lag === "lagging"
-    ? "内嵌 anysearch 落后上游：运行 node scripts/update-vendored-skill.mjs --skill anysearch 同步。/ Embedded anysearch lags upstream; run update-vendored-skill to sync."
+    ? "内嵌 anysearch 滞后上游：普通用户请重装/更新插件；插件仓维护者在插件根运行 node scripts/update-vendored-skill.mjs --skill anysearch 同步。/ Embedded anysearch lags upstream; users should reinstall/update the plugin, while plugin maintainers can run node scripts/update-vendored-skill.mjs --skill anysearch from the plugin root."
     : "";
 report.anysearch = {
   embedded: existsSync(path.join(embedded, "SKILL.md")),

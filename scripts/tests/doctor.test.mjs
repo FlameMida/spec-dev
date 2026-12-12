@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const doctor = path.join(repoRoot, "scripts/doctor.mjs");
-const runIn = (cwd, env = {}) => {
+const runIn = (cwd, env = {}, extraArgs = []) => {
   try {
-    return { out: execFileSync("node", [doctor, "--json"], { cwd, encoding: "utf8", env: { ...process.env, ...env } }), code: 0 };
+    return { out: execFileSync("node", [doctor, "--json", ...extraArgs], { cwd, encoding: "utf8", env: { ...process.env, ...env } }), code: 0 };
   } catch (e) {
     return { out: e.stdout ?? "", code: e.status ?? 1 };
   }
@@ -90,6 +90,57 @@ test("Scenario: 标记顺序颠倒（END 先于 START）判 broken 而非 ok—�
     const { out } = runIn(dir);
     const r = JSON.parse(out);
     assert.equal(r.markers["CLAUDE.md"], "broken", "END 先于 START 应判 broken");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("doctor 检查 codexDeclarative、修正 Grok 文案、扫描 .agents/.pi 副本并区分用户与维护者 lag 提示", () => {
+  const doctorSrc = readFileSync(doctor, "utf8");
+  assert.doesNotMatch(doctorSrc, /Claude Code \/ Grok Build/, "不应称 Grok Build 会自动注入会话上下文");
+
+  // 真实仓库：codexDeclarative 应为 ok
+  const realRes = runIn(repoRoot);
+  const realReport = JSON.parse(realRes.out);
+  assert.equal(realReport.hooks.declarative, "ok");
+  assert.equal(realReport.hooks.codexDeclarative, "ok");
+
+  // 隔离插件根：缺 hooks/codex-hooks.json、且模拟 anysearch lagging + .agents/.pi 独立副本
+  const dir = mkdtempSync(path.join(tmpdir(), "doctor-root-"));
+  const fakePlugin = path.join(dir, "plugin");
+  const fakeProject = path.join(dir, "project");
+  const fakeHome = path.join(dir, "home");
+  try {
+    mkdirSync(path.join(fakePlugin, "hooks"), { recursive: true });
+    mkdirSync(path.join(fakePlugin, "guardrail"), { recursive: true });
+    mkdirSync(path.join(fakePlugin, "scripts"), { recursive: true });
+    mkdirSync(path.join(fakePlugin, "skills/anysearch"), { recursive: true });
+    writeFileSync(
+      path.join(fakePlugin, "hooks/hooks.json"),
+      JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "true" }] }] } }),
+    );
+    writeFileSync(path.join(fakePlugin, "guardrail/session-context.mjs"), 'console.log("decision: skip reason: test");\n');
+    writeFileSync(path.join(fakePlugin, "skills/anysearch/SKILL.md"), "# anysearch\n");
+    writeFileSync(
+      path.join(fakePlugin, "scripts/update-vendored-skill.mjs"),
+      'console.log("发现新版本 v9.9.9"); process.exit(1);\n',
+    );
+    mkdirSync(fakeProject, { recursive: true });
+    mkdirSync(path.join(fakeHome, ".agents/skills/anysearch"), { recursive: true });
+    mkdirSync(path.join(fakeHome, ".pi/agent/skills/anysearch-copy"), { recursive: true });
+
+    const { out, code } = runIn(fakeProject, { DOCTOR_HOME: fakeHome }, ["--root", fakePlugin]);
+    assert.equal(code, 1, "缺失 codex-hooks.json 时退出码应为 1");
+    const r = JSON.parse(out);
+    assert.equal(r.hooks.declarative, "ok");
+    assert.equal(r.hooks.codexDeclarative, "missing");
+    assert.doesNotMatch(r.hooks.hint, /Grok Build/);
+    assert.equal(r.anysearch.duplicates.length, 2, `应同时检出 .agents 与 .pi 下的副本: ${JSON.stringify(r.anysearch.duplicates)}`);
+    assert.equal(r.anysearch.lag, "lagging");
+    assert.match(r.anysearch.hint, /滞后|lagging/);
+    assert.match(r.anysearch.hint, /update-vendored/);
+    assert.match(r.anysearch.hint, /重装|更新插件/);
+    assert.match(r.anysearch.hint, /维护者/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

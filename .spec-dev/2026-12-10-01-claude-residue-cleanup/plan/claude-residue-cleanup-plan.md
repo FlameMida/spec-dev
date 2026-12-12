@@ -407,7 +407,7 @@
 - 消费：任务 2、任务 4 更新后的 hooks、skills 与 `install.mjs`
 - 产出：支持 `--root <dir>` 的 `check-openai-sync.mjs`、`doctor.mjs`、`check-plugin.mjs`；二阶段安全迁移的 `migrate-to-spec-dev.mjs`；带 `committed` 先 `reset --soft` 后 `restore` 回滚的 `release.mjs`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   1. `scripts/tests/manifests.test.mjs`：
      - 断言 `.claude-plugin/plugin.json`（`description` 与 `keywords`）和 `.codex-plugin/plugin.json`（`description`、`keywords`、`interface.longDescription`）覆盖磁盘全部 13 个 skill（允许显式短名映射 `using-git-worktrees → git-worktrees`、`test-driven-development → tdd`）；
@@ -423,12 +423,12 @@
      - 在临时仓库 `v1.0.0` 之后提交功能并在 `HEAD` 打非版本 tag `test-tag`，`release.mjs --dry-run` 仍以 `v1.0.0..HEAD` 生成变更日志而非空区间；
      - 在临时仓库配置 `tag.gpgSign=true` 与 `gpg.program=/nonexistent-gpg` 使 `git commit` 成功而 `git tag` 失败，运行 `release.mjs patch` 失败退出后断言 `HEAD` 已回退到 `prevHead`、暂存区与工作区均干净（`git status --porcelain` 为空）。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/manifests.test.mjs scripts/tests/doctor.test.mjs scripts/tests/exploring-clarifying.test.mjs scripts/tests/guard-install.test.mjs scripts/tests/release-hooks.test.mjs`
   预期：5 组测试均在新增断言处失败。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - `.claude-plugin/plugin.json` 与 `.codex-plugin/plugin.json`：补齐 `ddd-lifecycle` 与 `anysearch`（含 `.codex-plugin/plugin.json:43` `interface.longDescription`）；`defaultPrompt` 保留 `spec-dev status` 条目，将 `doctor` 条目改为明确运行插件 `scripts/doctor.mjs` 或健康诊断。
   - 6 份 `skills/*/evals/trigger-evals.json` 与 `scripts/check-openai-sync.mjs`：支持 `--root <dir>`，编写支持单行引号/无引号与 `>-`/`|` 折叠多行的 frontmatter `description` 解析器，在 `SKIP_OPENAI_SYNC_CHECK` 判断之外**无条件校验** `trigger-evals.json` 的 `description_under_test` 与 `SKILL.md` 一致；同步全部 6 份 `trigger-evals.json` 并删去 `requirement-analysis/evals/trigger-evals.json:29` 过期注释。
@@ -438,16 +438,16 @@
   - `scripts/check-plugin.mjs:15`：支持 `--root <dir>`，`ignoredNames` 扩充为 `[".DS_Store", ".git", ".idea", ".pi", ".spec-dev", ".worktrees", "node_modules"]`。
   - `scripts/release.mjs:38,93-102`：`git(["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*"], true)`；发版前记录 `prevHead = git(["rev-parse", "HEAD"])` 与 `let committed = false`，`git(["commit", ...])` 成功后置 `committed = true`；`catch` 中若 `committed` 为真，**先执行 `git(["reset", "--soft", prevHead])`（若 reset 异常则明确输出手工恢复命令），再执行 `git(["restore", "--staged", ...versionedFiles], true)` 并写回 `originals`**。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/manifests.test.mjs scripts/tests/doctor.test.mjs scripts/tests/exploring-clarifying.test.mjs scripts/tests/guard-install.test.mjs scripts/tests/release-hooks.test.mjs scripts/tests/plugin-root.test.mjs scripts/tests/status-entry.test.mjs && node scripts/check-plugin.mjs && node scripts/check-openai-sync.mjs`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "fix(scripts): 补齐清单与 trigger-evals 同步校验并加固脚本边界防护"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：5 个测试文件共 8 项新增断言全部失败（清单漏 skill、trigger-evals 未校验、doctor 含 Grok 误导文案且未检 codexDeclarative、migrate 跟随软链、单行 shebang 粘连、check-plugin 不支持 `--root`、release 非版本 tag 截断及 tag 失败未回滚 HEAD）。绿：47/47 通过，`check-plugin.mjs` 与 `check-openai-sync.mjs` 均通过。
 
 ---
 
