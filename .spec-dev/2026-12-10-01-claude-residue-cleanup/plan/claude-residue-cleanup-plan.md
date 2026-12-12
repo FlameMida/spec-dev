@@ -574,3 +574,6 @@
     1. `scripts/validate-skills.mjs:187-202`：`ensureSafeVenvDir(venvDir)` 在 `try`/`catch` 中抛出或 `venv` 创建失败时，临时 `staging` 目录未被回收；已用外层 `try/finally` 确保始终清理 `staging`。
     2. `scripts/doctor.mjs:11-15`：`--root` 缺参数值时静默回退默认路径而非报错；已补失败复现测试并修正为退出码 `2`。
   - 核查确认：全部 7 处既有测试断言修改均在「获批更新的既有测试断言」清单内，无未授权弱化；未触碰 `CHANGELOG.md`、五处版本号、`skills/visual-preview/scripts/vendor/` 及 `skills/anysearch/` 上游脚本/参考文档。
+- **回归与交付记录**：
+  - 询问门用户选择：全量回归 `npm test` + 代验全部清单项（A1–A5）+ 本地合并 `main` 并执行 P3-4 清理。
+  - 首轮 `npm test` 捕获 `skill-size.test.mjs` 4 项回归：`validate-skills.mjs` 与 `validate-output.mjs` 的主模块入口守卫使用 `path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)`，在 macOS `/var` → `/private/var` 或软链调用下返回 `false`。已补 `validate-output.mjs` 软链复现测试并改用 `realpathSync` 比较修复；复跑 `npm test` 231/231 + `visual-path.test.sh` PASS。

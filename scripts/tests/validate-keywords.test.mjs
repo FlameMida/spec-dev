@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,4 +109,14 @@ test("check-plugin.mjs --root 无条件调用 agent-plugin-1.0.0 校验根级 pl
     const res = spawnSync(process.execPath, [path.join(repoRoot, "scripts/check-plugin.mjs"), "--root", dir], { encoding: "utf8" });
     assert.notEqual(res.status, 0, `invalid plugin.json must fail check-plugin.mjs: ${JSON.stringify(badPlugin)}`);
   }
+});
+
+test("validate-output.mjs 经由软链路径作为 CLI 启动时仍正常执行 main()", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vo-symlink-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const link = path.join(dir, "validate-output-link.mjs");
+  symlinkSync(script, link);
+  const res = spawnSync(process.execPath, [link, "agent-plugin-1.0.0", path.join(repoRoot, "plugin.json")], { encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(JSON.parse(res.stdout).ok, true);
 });
