@@ -27,7 +27,8 @@ function changedBetween(repo,before,after){
 function dirty(repo){return [...new Set([...files(repo,'diff','HEAD','--name-only','--no-renames','-z'),...files(repo,'ls-files','--others','--exclude-standard','-z')])];}
 function activeSpecs(view){
   const out=[];
-  for(const file of view.entries().keys()){
+  for(const [file,info] of view.entries()){
+    if(!['100644','100755'].includes(info?.mode))continue;
     if(!/^(?:\.spec-dev\/|docs\/).*\-design\.md$|^\.specs\/.*\.md$/.test(file))continue;
     const meta=parseFrontmatter(view.readText(file)??'')?.spec_dev;if(!meta)continue;
     if(meta.status&&!['active','draft','superseded'].includes(meta.status))warn('spec '+file+': unknown status; spec is NOT guarded');
@@ -78,16 +79,34 @@ function pushChecks(repo){
   }
   return historyChecks(repo,batches);
 }
+function canonicalPath(p){
+  const resolved=path.resolve(p);
+  let cur=resolved;
+  const tail=[];
+  while(true){
+    try{
+      const real=realpathSync(cur);
+      return tail.length?path.join(real,...tail):real;
+    }catch{
+      const parent=path.dirname(cur);
+      if(parent===cur)return resolved;
+      tail.unshift(path.basename(cur));
+      cur=parent;
+    }
+  }
+}
 // Only paths inside the repository take part; anything else is ignored.
-function repoRelative(repo,file){
-  const relative=path.relative(repo,path.resolve(process.cwd(),file)).split(path.sep).join('/');
+function repoRelative(repo,file,baseCwd=process.cwd()){
+  const relative=path.relative(repo,canonicalPath(path.resolve(baseCwd,file))).split(path.sep).join('/');
   if(!relative||relative==='..'||relative.startsWith('../')||path.isAbsolute(relative)||relative.split('/')[0]==='.git')return null;
   return relative.normalize('NFC');
 }
 try{
   if(!['--staged','--range','--push','--files','--hook','--worktree'].includes(MODE))usage();
   if(process.argv.includes('--warn-only')&&!warnOnly)usage();
-  const repo=realpathSync(git(process.cwd(),'rev-parse','--show-toplevel'));let violations=[];
+  const hookPayload=MODE==='--hook'?extractHookPayload(readStdin()):null;
+  const baseCwd=hookPayload?.cwd||process.cwd();
+  const repo=realpathSync(git(baseCwd,'rev-parse','--show-toplevel'));let violations=[];
   if(MODE==='--range'||MODE==='--push'){
     const records=MODE==='--range'?rangeChecks(repo,process.argv[3]):pushChecks(repo);
     for(const record of records){process.stderr.write(JSON.stringify(record)+'\n');violations.push(...record.violations);}
@@ -96,8 +115,8 @@ try{
     if(MODE==='--staged')changed=files(repo,'diff','--cached','--name-only','--no-renames','-z');
     else if(MODE==='--worktree')changed=dirty(repo);
     else{
-      const input=MODE==='--hook'?extractHookFiles(readStdin()):process.argv.slice(3);
-      changed=input.map(file=>repoRelative(repo,file)).filter(Boolean);
+      const input=MODE==='--hook'?hookPayload.files:process.argv.slice(3);
+      changed=input.map(file=>repoRelative(repo,file,baseCwd)).filter(Boolean);
     }
     violations=check(changed,view,previous,MODE==='--hook'?dirty(repo):[]);
   }
@@ -112,19 +131,31 @@ if(warnOnly){
   process.exitCode=0;
   if(notices.length)console.log(JSON.stringify({systemMessage:'spec-dev Stop audit (advisory / 仅提醒):\n'+notices.join('\n')}));
 }
-function extractHookFiles(raw) {
-  if (!raw.trim()) return [];
+function extractHookPayload(raw) {
+  if (!raw.trim()) return { cwd: null, files: [] };
   let json;
   try {
     json = JSON.parse(raw);
   } catch {
-    return [];
+    return { cwd: null, files: [] };
   }
+  const cwd = typeof json?.cwd === "string" && json.cwd.trim() ? json.cwd : null;
   const out = new Set();
-  // Codex exposes apply_patch as tool_input.command, not file_path. Include
-  // both sides of moves so a rename cannot escape the owning spec.
-  if (json?.tool_name === "apply_patch" && typeof json.tool_input?.command === "string") {
-    for (const line of json.tool_input.command.split(/\r?\n/)) {
+  // Codex exposes apply_patch (and shell patch commands) in tool_input.command.
+  // Only scan patch directives when an explicit Begin Patch header is present.
+  const cmd = json?.tool_input?.command;
+  if (typeof cmd === "string" && /^\*\*\* Begin Patch\b/m.test(cmd)) {
+    let inPatch = false;
+    for (const line of cmd.split(/\r?\n/)) {
+      if (/^\*\*\* Begin Patch\b/.test(line)) {
+        inPatch = true;
+        continue;
+      }
+      if (/^\*\*\* End Patch\b/.test(line)) {
+        inPatch = false;
+        continue;
+      }
+      if (!inPatch) continue;
       const match = line.match(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/);
       if (match) out.add(match[1]);
     }
@@ -138,8 +169,15 @@ function extractHookFiles(raw) {
       else walk(v);
     }
   };
-  walk(json);
-  return [...out];
+  const toolName = typeof json?.tool_name === "string" ? json.tool_name.trim() : "";
+  if (toolName) {
+    if (/^(?:Edit|Write|MultiEdit|NotebookEdit)$/.test(toolName)) {
+      walk(json.tool_input);
+    }
+  } else {
+    walk(json?.tool_input ?? json);
+  }
+  return { cwd, files: [...out] };
 }
 
 

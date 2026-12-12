@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -133,8 +133,95 @@ test('reinstallation migrates the owned blocking Stop command and preserves cust
   assert.deepEqual(settings.env, { CUSTOM: 'keep' });
   const commands = settings.hooks.Stop.flatMap(group => group.hooks);
   assert.equal(commands.length, 2);
-  assert.deepEqual(commands[0], { type: 'command', command: legacy + ' --warn-only', timeout: 27 });
+  assert.deepEqual(commands[0], {
+    type: 'command',
+    command: 'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs" --worktree --warn-only',
+    timeout: 27,
+  });
   assert.deepEqual(commands[1], custom);
+});
+
+test('subdirectory session and symlinked event.cwd resolve hook commands, relative paths, and legacy upgrades', t => {
+  const dir = fixture(t);
+  writeFileSync(
+    path.join(dir, '.spec-dev/demo/spec/demo-design.md'),
+    '---\nspec_dev:\n  status: active\n  covers: [src/**]\n---\n# Demo\n',
+  );
+  run('git', ['add', '.spec-dev/demo/spec/demo-design.md'], dir);
+  run('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'glob covers'], dir);
+
+  // Pre-populate legacy bare-path hooks in both hosts + a custom compound command
+  const claudeFile = path.join(dir, '.claude/settings.json');
+  const codexFile = path.join(dir, '.codex/hooks.json');
+  mkdirSync(path.dirname(claudeFile), { recursive: true });
+  mkdirSync(path.dirname(codexFile), { recursive: true });
+  const customStop = { type: 'command', command: 'node scripts/spec-dev/check-spec-drift.mjs --worktree && echo custom', timeout: 42 };
+  writeFileSync(claudeFile, JSON.stringify({
+    hooks: {
+      PreToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: 'node scripts/spec-dev/check-spec-drift.mjs --hook', timeout: 19 }] }],
+      Stop: [{ hooks: [{ type: 'command', command: 'node scripts/spec-dev/check-spec-drift.mjs --worktree --warn-only', timeout: 21 }, customStop] }],
+      SessionStart: [{ hooks: [{ type: 'command', command: 'node scripts/spec-dev/session-context.mjs', timeout: 13 }] }],
+    },
+  }));
+  writeFileSync(codexFile, JSON.stringify({
+    hooks: {
+      PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: 'node scripts/spec-dev/check-spec-drift.mjs --hook', timeout: 18, statusMessage: 'custom status' }] }],
+      SessionStart: [{ hooks: [{ type: 'command', command: 'node scripts/spec-dev/session-context.mjs', timeout: 12 }] }],
+    },
+  }));
+
+  run(process.execPath, [path.join(root, 'guardrail/install.mjs'), '--repo', dir, '--no-git-hook', '--no-ci'], dir);
+  const claudeHooks = read(claudeFile).hooks;
+  const codexHooks = read(codexFile).hooks;
+  const rootPrefix = 'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/';
+  assert.deepEqual(claudeHooks.PreToolUse[0].hooks, [{ type: 'command', command: `${rootPrefix}check-spec-drift.mjs" --hook`, timeout: 19 }]);
+  assert.deepEqual(claudeHooks.Stop[0].hooks, [
+    { type: 'command', command: `${rootPrefix}check-spec-drift.mjs" --worktree --warn-only`, timeout: 21 },
+    customStop,
+  ]);
+  assert.deepEqual(claudeHooks.SessionStart[0].hooks, [{ type: 'command', command: `${rootPrefix}session-context.mjs"`, timeout: 13 }]);
+  assert.deepEqual(codexHooks.PreToolUse[0].hooks, [{ type: 'command', command: `${rootPrefix}check-spec-drift.mjs" --hook`, timeout: 18, statusMessage: 'custom status' }]);
+  assert.deepEqual(codexHooks.SessionStart[0].hooks, [{ type: 'command', command: `${rootPrefix}session-context.mjs"`, timeout: 12 }]);
+
+  // Fresh template has MultiEdit in Claude PreToolUse matcher
+  const claudeTpl = read(path.join(root, 'guardrail/templates/claude-settings.json'));
+  assert.match(claudeTpl.hooks.PreToolUse[0].matcher, /\bMultiEdit\b/);
+
+  // Run hooks from subdirectory packages/sub
+  const sub = path.join(dir, 'packages/sub');
+  mkdirSync(sub, { recursive: true });
+  const preToolCmd = claudeHooks.PreToolUse[0].hooks[0].command;
+  const stopCmd = claudeHooks.Stop[0].hooks[0].command;
+  const sessionCmd = claudeHooks.SessionStart[0].hooks[0].command;
+
+  const subEdit = spawnSync(preToolCmd, {
+    shell: true, cwd: sub, env, encoding: 'utf8',
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: '../../src/app.mjs' } }),
+  });
+  assert.equal(subEdit.status, 2, `PreToolUse from subdirectory should block: ${subEdit.stderr}`);
+
+  const subSession = run(sessionCmd, [], sub, { shell: true, input: JSON.stringify({ hook_event_name: 'SessionStart', source: 'startup' }) });
+  assert.match(contextOutput(subSession, 'SessionStart'), /1 spec\(s\): 1 active/);
+
+  // Process cwd outside repo, event.cwd pointing via symlink to packages/sub, for both existing and new files
+  const linkParent = mkdtempSync(path.join(os.tmpdir(), 'spec-dev-link-'));
+  t.after(() => rmSync(linkParent, { recursive: true, force: true }));
+  const linkedRepo = path.join(linkParent, 'linked-repo');
+  symlinkSync(dir, linkedRepo);
+  const linkedSub = path.join(linkedRepo, 'packages/sub');
+  const script = path.join(dir, 'scripts/spec-dev/check-spec-drift.mjs');
+  for (const target of ['../../src/app.mjs', '../../src/brand-new.mjs']) {
+    const res = spawnSync(process.execPath, [script, '--hook'], {
+      cwd: linkParent, env, encoding: 'utf8',
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: linkedSub, tool_name: 'Write', tool_input: { file_path: target } }),
+    });
+    assert.equal(res.status, 2, `event.cwd via symlink should block ${target}: ${res.stderr}`);
+  }
+
+  writeFileSync(path.join(dir, 'src/app.mjs'), 'export const value = 9;\n');
+  const subStop = spawnSync(stopCmd, { shell: true, cwd: sub, env, encoding: 'utf8', input: JSON.stringify({ hook_event_name: 'Stop' }) });
+  assert.equal(subStop.status, 0, subStop.stderr);
+  assert.match(JSON.parse(subStop.stdout).systemMessage, /src\/app\.mjs/);
 });
 
 test('reinstallation removes legacy model-context hooks and scripts while preserving custom hooks', t => {

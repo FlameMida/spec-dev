@@ -178,7 +178,7 @@
 - 消费：任务 1 更新后的 `guardrail/install.mjs` 与 `guardrail/templates/{claude-settings,codex-hooks}.json`
 - 产出：`parseFrontmatter(text)`（兼容 `\r\n`）；`createGitView(repo, kind, ref)`（`entries()` 仅暴露或准确标注 `100644`/`100755` 普通文件，优雅处理 `index` gitlink 与 `worktree` `ENOTDIR`）；`check-spec-drift.mjs --hook`（提前解析 `event.cwd`，按写工具白名单/补丁头提取路径）
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   在 `scripts/tests/drift-guard.test.mjs` 与 `scripts/tests/hook-protocol.test.mjs`（同步更新 `:134` 预期的升级后 `Stop` 命令）新增测试：
   1. `PreToolUse ignores read-only tool_name while blocking write tools, patches, and nameless legacy inputs`：传 `{ tool_name: "Read" / "mcp__codegraph__explore", tool_input: { path: "src/app.mjs" } }` 及 `{ tool_name: "Bash", tool_input: { command: "rg '*** Update File: src/app.mjs'" } }`（无 `*** Begin Patch`）均返回 `0`；传 `{ tool_name: "MultiEdit" | "Write" | "Edit" | "NotebookEdit", ... }`、传带 `*** Begin Patch` 的 `apply_patch`/shell 补丁、以及不带 `tool_name` 的 `{ tool_input: { file_path: ... } }` 均返回 `2`。
@@ -186,12 +186,12 @@
   3. `non-regular entries (dangling symlink, gitlink, ENOTDIR) do not bypass active specs`：在 `.specs/broken-design.md` 放悬空软链、索引含 `160000` 子模块或工作区文件变目录下目录路径失效时，改动另一份 `active` spec 覆盖的代码仍被拦截，且原 `drift-guard.test.mjs:106` 坏 blob 用例保持通过。
   4. `subdirectory session and macOS symlinked tmpdir resolve hook commands and relative event.cwd paths`：从子目录 `packages/sub/`（或进程 `cwd` 在仓库外而 `event.cwd` 指向未 `realpath` 的 `/var/...` 仓库子目录）执行安装后的 `PreToolUse` / `Stop` / `SessionStart` 命令，修改或新建受保护路径均准确命中根仓库 `active` spec；重装旧裸路径 `.claude/settings.json` 时 4 条本插件旧命令原地升级且 `legacy + ' && echo custom'` 自定义命令不被误改。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/drift-guard.test.mjs scripts/tests/hook-protocol.test.mjs scripts/tests/guard-install.test.mjs`
   预期：4 组新增测试均在目标断言处失败。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - `guardrail/lib/spec-data.mjs`：`parseFrontmatter` 入口先将 `text` 规范化 `.replace(/\r\n/g, "\n")` 并以 `/\n---(?:\n|$)/` 匹配闭合线。
   - `guardrail/lib/git-view.mjs` 与 `guardrail/check-spec-drift.mjs:activeSpecs`：
@@ -203,16 +203,16 @@
     - `extractHookPayload(raw)`：① 若 `typeof json?.tool_input?.command === "string"` 且含 `/^\*\*\* Begin Patch\b/m`，提取 `*** (Add File|Update File|Delete File|Move to): ` 路径；② 若 `typeof json?.tool_name === "string" && json.tool_name.trim()`：仅当 `^(Edit|Write|MultiEdit|NotebookEdit)$/.test(json.tool_name)` 时递归扫描 `json.tool_input` 提取 `KEYS`；③ 若 `tool_name` 缺失或空串，递归扫描 `json?.tool_input ?? json` 保持兼容。
   - `guardrail/templates/{claude-settings,codex-hooks}.json` 与 `guardrail/install.mjs`：`claude-settings.json` `PreToolUse` `matcher` 设为 `"Edit|Write|MultiEdit|NotebookEdit"`；所有模板命令统一为 `"node \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/...\""`；`install.mjs` pre-pass 用 `===` 精确匹配 4 条历史裸路径命令原地替换为新命令（保留 `timeout`/`statusMessage`）。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/drift-guard.test.mjs scripts/tests/hook-protocol.test.mjs scripts/tests/guard-install.test.mjs && node scripts/check-plugin.mjs`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "fix(guardrail): 修复守卫误拦只读工具与 CRLF、非普通文件、子目录三处失守"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：5 条断言失败（Read 误拦 `2!==0`、CRLF 失守 `0!==2`、悬空软链绕过 `0!==2`、旧裸路径命令未升级）。绿：38/38 通过，`check-plugin.mjs` 通过。
 
 ---
 

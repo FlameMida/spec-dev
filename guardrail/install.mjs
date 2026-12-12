@@ -28,6 +28,24 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TPL = path.join(HERE, "templates");
 // 主流程在模块顶层立即执行，常量必须先于它声明（避免 TDZ）
 const PREPARE_CMD = "git config core.hooksPath .githooks";
+const LEGACY_HOOK_COMMANDS = new Map([
+  [
+    "node scripts/spec-dev/check-spec-drift.mjs --hook",
+    'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs" --hook',
+  ],
+  [
+    "node scripts/spec-dev/check-spec-drift.mjs --worktree",
+    'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs" --worktree --warn-only',
+  ],
+  [
+    "node scripts/spec-dev/check-spec-drift.mjs --worktree --warn-only",
+    'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs" --worktree --warn-only',
+  ],
+  [
+    "node scripts/spec-dev/session-context.mjs",
+    'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/session-context.mjs"',
+  ],
+]);
 const args = process.argv.slice(2);
 const opt = (name) => args.includes(name);
 const val = (name) => {
@@ -113,8 +131,8 @@ function mergeJsonHooks(file, newHooks, description) {
   if (description && !cur.description) cur.description = description;
   cur.hooks = cur.hooks || {};
   // Pre-pass: strip retired model-context.mjs hooks across all events (including
-  // events no longer in newHooks) and delete groups/event keys only when this
-  // removal emptied them.
+  // events no longer in newHooks), delete groups/event keys only when this
+  // removal emptied them, and upgrade exact legacy bare-path commands in place.
   for (const [event, groups] of Object.entries(cur.hooks)) {
     if (!Array.isArray(groups)) continue;
     let eventRemoved = false;
@@ -132,6 +150,11 @@ function mergeJsonHooks(file, newHooks, description) {
             hook.command.includes("scripts/spec-dev/model-context.mjs")
           ),
       );
+      for (const hook of keptHooks) {
+        if (hook?.type === "command" && typeof hook.command === "string" && LEGACY_HOOK_COMMANDS.has(hook.command)) {
+          hook.command = LEGACY_HOOK_COMMANDS.get(hook.command);
+        }
+      }
       if (keptHooks.length !== group.hooks.length) {
         eventRemoved = true;
         if (keptHooks.length > 0) keptGroups.push({ ...group, hooks: keptHooks });
@@ -146,15 +169,6 @@ function mergeJsonHooks(file, newHooks, description) {
   }
   for (const [event, groups] of Object.entries(newHooks)) {
     cur.hooks[event] = cur.hooks[event] || [];
-    // Upgrade only our exact legacy Stop command; preserve custom commands,
-    // group settings and user-selected timeouts instead of adding a second gate.
-    if (event === 'Stop') {
-      for (const hook of cur.hooks[event].flatMap(g => g.hooks || [])) {
-        if (hook.type === 'command' && hook.command === 'node scripts/spec-dev/check-spec-drift.mjs --worktree') {
-          hook.command += ' --warn-only';
-        }
-      }
-    }
     for (const group of groups) {
       const cmds = new Set(
         cur.hooks[event].flatMap((g) => (g.hooks || []).map((h) => h.command)),

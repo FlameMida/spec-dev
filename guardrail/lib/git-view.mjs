@@ -20,7 +20,7 @@ export function createGitView(repo,kind,ref=null){
     }
     if(kind==='worktree'){
       for(const file of raw(repo,'ls-files','--others','--exclude-standard','-z').split('\0').filter(Boolean))out.set(file,{});
-      for(const file of out.keys())try{const s=lstatSync(path.join(repo,file));out.set(file,{mode:s.isSymbolicLink()?'120000':s.isDirectory()?'160000':'100644'});}catch(e){if(e.code==='ENOENT')out.delete(file);else throw e;}
+      for(const file of [...out.keys()])try{const s=lstatSync(path.join(repo,file));out.set(file,{mode:s.isSymbolicLink()?'120000':s.isDirectory()?'160000':s.isFile()?'100644':'000000'});}catch(e){if(e.code==='ENOENT'||e.code==='ENOTDIR')out.delete(file);else throw e;}
     }
     return cached=out;
   }

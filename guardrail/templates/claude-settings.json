@@ -3,11 +3,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|NotebookEdit",
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/spec-dev/check-spec-drift.mjs --hook",
+            "command": "node \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs\" --hook",
             "timeout": 15
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/spec-dev/check-spec-drift.mjs --worktree --warn-only",
+            "command": "node \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs\" --worktree --warn-only",
             "timeout": 15
           }
         ]
@@ -29,7 +29,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/spec-dev/session-context.mjs",
+            "command": "node \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/session-context.mjs\"",
             "timeout": 10
           }
         ]

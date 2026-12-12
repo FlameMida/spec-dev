@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync,unlinkSync} from 'node:fs';
+import {mkdirSync,readFileSync,rmSync,symlinkSync,unlinkSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {workflowFixture,specText} from './helpers/workflow-fixture.mjs';
 const cli='guardrail/check-spec-drift.mjs',guard=(f,args,options={})=>f.run(cli,args,options);
@@ -111,4 +111,76 @@ test('a failed commit walk fails closed; a guard-internal read error warns and p
   const blob=f.git('rev-parse',tip+':'+f.spec),file=path.resolve(f.root,f.git('rev-parse','--git-path','objects/'+blob.slice(0,2)+'/'+blob.slice(2))),bytes=readFileSync(file);unlinkSync(file);
   const broken=guard(f,['--range',start+'..'+tip]);assert.equal(broken.status,0);assert.match(broken.stderr,/已放行/);
   writeFileSync(file,bytes);assert.equal(guard(f,['--range',start+'..'+tip]).status,0);
+});
+
+test('PreToolUse ignores read-only tool_name while blocking write tools, patches, and nameless legacy inputs',t=>{
+  const f=workflowFixture(t);
+  for(const payload of [
+    {tool_name:'Read',tool_input:{path:'src/app.mjs'}},
+    {tool_name:'mcp__codegraph__explore',tool_input:{path:'src/app.mjs'}},
+    {tool_name:'Bash',tool_input:{command:"rg '*** Update File: src/app.mjs'"}},
+  ]){
+    const r=guard(f,['--hook'],{input:JSON.stringify(payload)});
+    assert.equal(r.status,0,`read-only tool should pass: ${JSON.stringify(payload)}\n${r.stderr}`);
+  }
+  for(const payload of [
+    {tool_name:'Edit',tool_input:{file_path:'src/app.mjs'}},
+    {tool_name:'Write',tool_input:{file_path:'src/app.mjs'}},
+    {tool_name:'MultiEdit',tool_input:{file_path:'src/app.mjs'}},
+    {tool_name:'NotebookEdit',tool_input:{notebook_path:'src/app.mjs'}},
+    {tool_name:'apply_patch',tool_input:{command:'*** Begin Patch\n*** Update File: src/app.mjs\n@@\n-1\n+2\n*** End Patch'}},
+    {tool_name:'Bash',tool_input:{command:'apply_patch <<EOF\n*** Begin Patch\n*** Update File: src/app.mjs\n@@\n-1\n+2\n*** End Patch\nEOF'}},
+    {tool_input:{file_path:'src/app.mjs'}},
+    {tool_name:'',tool_input:{file_path:'src/app.mjs'}},
+  ]){
+    const r=guard(f,['--hook'],{input:JSON.stringify(payload)});
+    assert.equal(r.status,2,`write/patch/legacy payload should block: ${JSON.stringify(payload)}\n${r.stderr}`);
+  }
+});
+
+test('CRLF active spec still guards covered files',t=>{
+  const f=workflowFixture(t);
+  f.git('config','core.autocrlf','false');
+  f.put(f.spec,(specText('active')+'crlf body\n').replace(/\r?\n/g,'\r\n'));
+  const start=f.commit('crlf spec');
+  f.put('src/app.mjs','export const value=2;\n');
+  assert.equal(guard(f,['--hook'],{input:JSON.stringify({tool_name:'Edit',tool_input:{file_path:'src/app.mjs'}})}).status,2);
+  f.git('add','src/app.mjs');
+  assert.equal(guard(f,['--staged']).status,1);
+  f.commit('drift under crlf spec');
+  assert.equal(guard(f,['--range',start+'..HEAD']).status,1);
+});
+
+test('non-regular entries (dangling symlink, gitlink, ENOTDIR) do not bypass active specs',t=>{
+  const f=workflowFixture(t);
+  // 1) Dangling symlink under .specs/ in worktree, index, and commit
+  mkdirSync(path.join(f.root,'.specs'),{recursive:true});
+  symlinkSync('/nonexistent/spec-target.md',path.join(f.root,'.specs/broken-design.md'));
+  f.put('src/app.mjs','export const value=2;\n');
+  assert.equal(guard(f,['--hook'],{input:JSON.stringify({tool_name:'Edit',tool_input:{file_path:'src/app.mjs'}})}).status,2,'dangling symlink in worktree must not bypass active spec');
+  assert.equal(guard(f,['--worktree']).status,2);
+  f.git('add','.specs/broken-design.md','src/app.mjs');
+  assert.equal(guard(f,['--staged']).status,1,'dangling symlink in index must not bypass active spec');
+  const beforeCommit=f.git('rev-parse','HEAD');
+  f.commit('drift with dangling symlink');
+  assert.equal(guard(f,['--range',beforeCommit+'..HEAD']).status,1,'dangling symlink in commit must not bypass active spec');
+
+  // 2) Gitlink (160000) under .specs/ in index and commit
+  const headSha=f.git('rev-parse','HEAD');
+  f.git('update-index','--add','--cacheinfo',`160000,${headSha},.specs/sub-design.md`);
+  f.put('src/app.mjs','export const value=3;\n');
+  f.git('add','src/app.mjs');
+  assert.equal(guard(f,['--staged']).status,1,'gitlink in index must not bypass active spec');
+  const beforeGitlinkCommit=f.git('rev-parse','HEAD');
+  f.commit('drift with gitlink');
+  assert.equal(guard(f,['--range',beforeGitlinkCommit+'..HEAD']).status,1,'gitlink in commit must not bypass active spec');
+
+  // 3) ENOTDIR in worktree when tracked directory becomes a regular file
+  f.put('.specs/dir/note.md','# note\n');
+  f.commit('add dir note');
+  rmSync(path.join(f.root,'.specs/dir'),{recursive:true,force:true});
+  writeFileSync(path.join(f.root,'.specs/dir'),'now a file\n');
+  f.put('src/app.mjs','export const value=4;\n');
+  assert.equal(guard(f,['--hook'],{input:JSON.stringify({tool_name:'Edit',tool_input:{file_path:'src/app.mjs'}})}).status,2,'ENOTDIR in worktree must not bypass active spec');
+  assert.equal(guard(f,['--worktree']).status,2);
 });

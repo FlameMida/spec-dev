@@ -1,8 +1,9 @@
 export function parseFrontmatter(text) {
-  if (!text.startsWith("---")) return null;
-  const end = text.indexOf("\n---", 3);
-  if (end === -1) return null;
-  const block = text.slice(3, end).split("\n");
+  const normalized = String(text ?? "").replace(/\r\n/g, "\n");
+  if (!/^---(?:\n|$)/.test(normalized)) return null;
+  const endMatch = /\n---(?:\n|$)/.exec(normalized.slice(3));
+  if (!endMatch) return null;
+  const block = normalized.slice(3, 3 + endMatch.index).split("\n");
   const root = {};
   let inSpecDev = false;
   let inCovers = false;
