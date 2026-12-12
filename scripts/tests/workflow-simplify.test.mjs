@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync, existsSync} from 'node:fs';
+import {readFileSync, existsSync, readdirSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readPolicy} from './helpers/policy-documents.mjs';
@@ -110,4 +110,32 @@ test('quick-fix：全量回归与专项验收先问，不再使用任务绑定',
 test('计划头部带格式标记，执行入口据此识别早期计划', () => {
   assert.match(raw('skills/writing-plans/references/plan-template.md'), /^> \*\*计划格式\*\*：\d+\.\d+$/m);
   assert.match(raw('skills/executing-plans/SKILL.md'), /^## 旧格式计划\n\n[^\n]*「计划格式」/m);
+});
+
+test('非 vendored skill 正文与 evals 不含已退役的旧架构黑话与幽灵代号', () => {
+  const skillsDir = path.join(root, 'skills');
+  const walk = (dir, out = []) => {
+    for (const name of readdirSync(dir)) {
+      if (['vendor', 'node_modules'].includes(name)) continue;
+      const full = path.join(dir, name);
+      if (statSync(full).isDirectory()) walk(full, out);
+      else if (name.endsWith('.md') || full.endsWith(`${path.sep}evals${path.sep}evals.json`)) out.push(full);
+    }
+    return out;
+  };
+  const retired = /M01|A04|认知性升级|写者门|出口 1|走对应阶段|每票|一票|拆票|\bseam\b|tdd-seam|e2e\(D\)|D\/A\/X|[DAX] (确定性|实际操作|诊断)|D、A 两类|A 类/;
+  for (const name of readdirSync(skillsDir)) {
+    if (name === 'anysearch' || !existsSync(path.join(skillsDir, name, 'SKILL.md'))) continue;
+    for (const file of walk(path.join(skillsDir, name))) {
+      const rel = path.relative(root, file).split(path.sep).join('/');
+      assert.doesNotMatch(readFileSync(file, 'utf8'), retired, `${rel} 仍残留已退役旧黑话或代号`);
+    }
+  }
+});
+
+test('requirement-analysis 第 1 步明确提供零设计空间单点明确改动直转 quick-fix 出口', () => {
+  const ra = raw('skills/requirement-analysis/SKILL.md');
+  const step1 = ra.split(/^## 第 1 步：理解与探索$/m)[1]?.split(/^## 第 2 步：/m)[0] ?? '';
+  assert.ok(step1.length > 0, '找不到第 1 步小节');
+  assert.match(step1, /完全没有设计空间[\s\S]{0,40}quick-fix/);
 });

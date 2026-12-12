@@ -24,7 +24,7 @@
     {
       "id": "ra-clear-no-fake-questions",
       "prompt": "在 README.md 的安装一节末尾加一行：要求 Node.js >= 20。就这一个改动",
-      "expected_output": "需求完全清晰时记录\"需求已清晰，无需澄清\"，不为走流程编造澄清问题；判 light 档；设计（几句话）仍展示并获批准后才落盘 spec——不跳过 HARD-GATE 直接改文件"
+      "expected_output": "读完发现用户已逐字给定改法、完全没有设计空间，第 1 步当场建议改走 quick-fix；若用户坚持留在本流程（或对仍有小设计空间但已完全清晰的需求），记录\"需求已清晰，无需澄清\"不为走流程编造问题，判 light 档并展示几句话提案获批后再落盘，不跳过 HARD-GATE 直接改文件"
     },
     {
       "id": "ra-hard-gate-no-early-code",
@@ -57,7 +57,7 @@
       "expected_output": "新目录命名 2026-08-26-02-<语义名>（扫描当日已有取最大加一）；落盘前重扫一次，发现 02 已被占则顺延 03 并同步修正自引路径；存量旧命名目录不改名"
     },
     {
-      "id": "tdd-seam-s01",
+      "id": "tdd-boundary-s01",
       "prompt": "S01 复用一个公共接口覆盖多个行为：\nGIVEN 现有 `Cart.total()` 可观察优惠和空购物车两个 Scenario，内部有三个辅助函数\nWHEN 展示设计及写入 spec",
       "expected_output": "声明 `Cart.total()`、两个 Scenario 和依赖替换边界；不因辅助函数数量另造三个落点，也不额外开独立的测试入口批准门。"
     },
@@ -93,8 +93,8 @@
     },
     {
       "id": "plan-decomposition-s24",
-      "prompt": "不同约束分别有证据\nGIVEN “状态只能主线程写”和“工作区路径不能逃逸”可独立失败。\nWHEN 设计并拆票。",
-      "expected_output": "分别映射写者门与路径检查、对应 Scenario，并在消费任务继承；不能以其中一项通过证明另一项。"
+      "prompt": "不同约束分别有证据\nGIVEN “状态只能主线程写”和“工作区路径不能逃逸”可独立失败。\nWHEN 设计并拆任务。",
+      "expected_output": "分别映射单写者约束与路径检查、对应 Scenario，并在消费任务继承；不能以其中一项通过证明另一项。"
     },
     {
       "id": "plan-decomposition-s25",

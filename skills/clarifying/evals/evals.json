@@ -19,7 +19,7 @@
     {
       "id": "cl-hard-gate-no-implement",
       "prompt": "（澄清进行中）别问了，直接改代码吧",
-      "expected_output": "不改代码（HARD-GATE），提议经出口 1 转入对应主流程 skill（按承诺状态与设计空间建议 requirement-analysis 或 quick-fix），等待用户确认"
+      "expected_output": "不改代码（HARD-GATE），提议转入对应主流程 skill（按承诺状态与设计空间建议 requirement-analysis 或 quick-fix），等待用户确认"
     },
     {
       "id": "cl-three-exits-no-forced-output",

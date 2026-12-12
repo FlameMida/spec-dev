@@ -351,7 +351,7 @@
 - 消费：任务 4 更新后的 `SKILL.md`
 - 产出：无旧架构幽灵术语的 `skills/**`、`detect-env.mjs` 与 `evals/evals.json`
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   1. 在 `scripts/tests/workflow-simplify.test.mjs` 新增测试：
      - 遍历全部非 vendored `skills/**/{*.md,evals/evals.json}`，断言不匹配 `/M01|A04|认知性升级|写者门|出口 1|走对应阶段|每票|一票|拆票|\bseam\b|e2e\(D\)|D\/A\/X|[DAX] (确定性|实际操作|诊断)|D、A 两类|A 类/`（英文复数 `test seams` 不受 `\bseam\b` 影响）；
@@ -360,12 +360,12 @@
      - 断言 `skills/acceptance-qa/scripts/detect-env.mjs` 源码不含 `MCP 连接状态无法从脚本探测`；
      - 在缺 Playwright、缺 `@axe-core/playwright`、已声明未安装依赖及无测试目录的临时 Node 夹具上运行 `detect-env.mjs`，断言产出的安装/新建目录类 `suggestions` 均显式带有“经用户同意后”前提。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/workflow-simplify.test.mjs scripts/tests/acceptance-env.test.mjs`
   预期：两个测试文件均在真实残留处断言失败。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - `skills/exploring/SKILL.md:66-75`：将旧四行表格改为与 `executing-plans` 三档偏差一致的简短说明（执行计划遇到契约/意图级偏差转入探索时，想清楚后经用户确认把结论更新回 spec 或计划，不写“走对应阶段”）。
   - `skills/requirement-analysis/SKILL.md:21,40,53-62` 与 `evals/evals.json:24-28,60,96-97`：在第 1 步补上“若读完发现用户已逐字给定改法、完全没有设计空间（如单行明确文案/常量修改），当场建议改走 `quick-fix`；仍有设计空间（哪怕很小）的简单需求则留在本流程给几句话提案并获批准”，同步对齐 `:21`、`:40` 及 `evals.json:24-28` 预期；将 `tdd-seam-s01` 改为 `tdd-boundary-s01`，将 `:96-97` 的 `拆票`/`写者门` 改为“拆任务”/“单写者约束”。
@@ -375,16 +375,16 @@
     - `detect-env.mjs:4` 删去旧 MCP 注释，第 167、169、175、179 行四处安装/建目录建议均加上“经用户同意后”。
   - `skills/quick-fix/evals/evals.json`、`skills/clarifying/evals/evals.json:22`、`skills/test-driven-development/evals/evals.json`：将 11 个 `tdd-seam-*` ID 统一重命名为 `tdd-boundary-*`，并将 `M01 认知性升级`/`M01`、`A04`、`seam`、`出口 1`、`每票`/`一票` 全部改为现行正文平实表述。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/workflow-simplify.test.mjs scripts/tests/acceptance-env.test.mjs scripts/tests/workflow-consistency.test.mjs && node scripts/validate-skills.mjs --size-only`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `SKIP_OPENAI_SYNC_CHECK=1 git commit -m "refactor(skills): 清理提示词与 evals 遗留的旧架构黑话和幽灵协议"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`workflow-simplify.test.mjs` 与 `acceptance-env.test.mjs` 3 项新增断言失败（旧 `D/A/X`、`tdd-seam-*`、`M01`/`A04`、缺零设计空间出口、`detect-env.mjs` 旧 MCP 注释与缺“经用户同意后”前提）。绿：26/26 通过，5 份 `evals.json` 合法，`validate-skills.mjs --size-only` 通过。
 
 ---
 

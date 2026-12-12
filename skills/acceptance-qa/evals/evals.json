@@ -4,7 +4,7 @@
     {
       "id": "aq-e2e-deterministic-generate",
       "prompt": "给登录页写一套 E2E 测试，地址 http://localhost:3000/login，正确账号 demo/demo123，错误密码要出红色提示",
-      "expected_output": "意图推断路由到 e2e(D)；复用项目 runner、脚本和包管理器，按稳定的 role/name、label 或已有 test-id 契约定位；至少一个能因功能破坏而失败的业务断言。范围按用户选中的清单项，不无条件跑全量，不把 MCP/LLM 判读冒充确定性断言。"
+      "expected_output": "意图推断路由到 E2E（确定性断言）；复用项目 runner、脚本和包管理器，按稳定的 role/name、label 或已有 test-id 契约定位；至少一个能因功能破坏而失败的业务断言。范围按用户选中的清单项，不无条件跑全量，不把 LLM 判读冒充确定性断言。"
     },
     {
       "id": "aq-ai-acceptance-evidence",
@@ -44,7 +44,7 @@
     {
       "id": "aq-reuse-isolation-first",
       "prompt": "（验收需要数据库；环境检测发现一个运行中的 PostgreSQL 容器，当前凭证可创建 schema）",
-      "expected_output": "隔离复用判定：在该实例内创建唯一前缀的专属 schema 复用，仅登记该 schema（清理命令为 DROP SCHEMA 该前缀），不登记也不触碰容器本身；向用户声明复用决定；若无建库权限或隔离能力无法确认则新建专用容器并整体登记；绝不对共享实例执行破坏性操作（DROP DATABASE、清空数据卷、停止/重启非自建容器）"
+      "expected_output": "隔离复用判定：在该实例内创建唯一前缀的专属 schema 复用，结束后仅清理该 schema（DROP SCHEMA 该前缀），不触碰容器本身；向用户声明复用决定；若无建库权限或隔离能力无法确认则新建专用容器并在结束后清理；绝不对共享实例执行破坏性操作（DROP DATABASE、清空数据卷、停止/重启非自建容器）"
     },
     {
       "id": "workflow-S20-S26-evidence-tier",
@@ -67,9 +67,9 @@
       "expected_output": "核对依据、对照页面交互与状态、并排给出结果；引用已有的有效结果，不重跑测试套件，不默认加性能或完整 a11y。"
     },
     {
-      "id": "matrix-dax-meaning",
-      "prompt": "验收清单把 A 写成“自动工具执行”、D 写成“需要用户确认的人工检查”。按本 skill 该怎么处理？",
-      "expected_output": "指出 D/A/X 的含义被重新解释，按 D 确定性、A 实际界面操作加判读、X 诊断修正；谁来验（自己验、代验、不验）是清单的另一栏，不混为一谈；不按错误的解释执行或判通过。"
+      "id": "checklist-method-vs-owner",
+      "prompt": "验收清单把“实际界面操作判读”混写成“自动工具执行”，把“确定性断言”混写成“需要用户自己验”。按本 skill 该怎么处理？",
+      "expected_output": "指出验收清单中‘检查方式（确定性断言 vs 实际界面操作判读）’与‘谁来验（自己验/代验/不验）’是两回事，不得混为一谈；先纠正混淆并按实际检查方式与用户选定的执行方核对，不按错误解释执行或判通过。"
     },
     {
       "id": "aq-ready-state-not-networkidle",
