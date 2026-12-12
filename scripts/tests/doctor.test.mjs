@@ -141,6 +141,10 @@ test("doctor 检查 codexDeclarative、修正 Grok 文案、扫描 .agents/.pi �
     assert.match(r.anysearch.hint, /update-vendored/);
     assert.match(r.anysearch.hint, /重装|更新插件/);
     assert.match(r.anysearch.hint, /维护者/);
+
+    // 缺少 --root 参数值时应报参数错误退出码 2
+    const badRoot = runIn(fakeProject, { DOCTOR_HOME: fakeHome }, ["--root"]);
+    assert.equal(badRoot.code, 2, "missing --root value must exit with code 2");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -9,8 +9,12 @@ import { fileURLToPath } from "node:url";
 
 const argv = process.argv.slice(2);
 const rootIdx = argv.indexOf("--root");
+if (rootIdx !== -1 && (!argv[rootIdx + 1] || argv[rootIdx + 1].startsWith("--"))) {
+  console.error("Missing value for --root");
+  process.exit(2);
+}
 const pluginRoot =
-  rootIdx !== -1 && argv[rootIdx + 1]
+  rootIdx !== -1
     ? path.resolve(argv[rootIdx + 1])
     : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HOME = process.env.DOCTOR_HOME || homedir();

@@ -565,4 +565,12 @@
 
 - **工作区路径**：`/Users/maverick/feature-dev/.worktrees/plan/2026-12-10-01-claude-residue-cleanup`
 - **分支**：`plan/2026-12-10-01-claude-residue-cleanup`（起点提交：`518fd3e67ae1d54566ff757380aeed1203b5052f`，依赖：纯 Node.js 零外部包依赖，已就绪）
-- **偏差与任务外发现**：（执行中补充）
+- **偏差与任务外发现**：
+  - 小偏差（T01）：计划摘要处写“4 条 `model-*` eval”，实际 3 份 `evals.json` 中共存在 5 条（计划 T01 文件清单已逐一列出全部 5 个 ID），已全部删除并核验 JSON 合法。
+  - 小偏差（T02）：CRLF 测试夹具中因 Git `core.autocrlf` 需先在临时夹具设置 `core.autocrlf=false` 以确保真实写入 CRLF 字节并观测到有效红（`0 !== 2`）。
+- **收尾审查记录（非独立审查）**：
+  - 已尝试通过 `acp_delegate` 派发两路独立只读 `reviewer`（`del_mxjsdzbb_qe4m`、`del_mxjsdzbb_dbkz`），但宿主环境启动子进程失败（`Cannot find module '/Users/maverick/.pi/agent/install/releases/1.9.0/node_modules/.bin/pi'`），按 `executing-plans` 与 `reviewer-brief.md` 降级为主线程换视角全量复查（标注：**非独立审查**）。
+  - 复查发现 2 项中严重性问题并已就地修复：
+    1. `scripts/validate-skills.mjs:187-202`：`ensureSafeVenvDir(venvDir)` 在 `try`/`catch` 中抛出或 `venv` 创建失败时，临时 `staging` 目录未被回收；已用外层 `try/finally` 确保始终清理 `staging`。
+    2. `scripts/doctor.mjs:11-15`：`--root` 缺参数值时静默回退默认路径而非报错；已补失败复现测试并修正为退出码 `2`。
+  - 核查确认：全部 7 处既有测试断言修改均在「获批更新的既有测试断言」清单内，无未授权弱化；未触碰 `CHANGELOG.md`、五处版本号、`skills/visual-preview/scripts/vendor/` 及 `skills/anysearch/` 上游脚本/参考文档。

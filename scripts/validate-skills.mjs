@@ -184,23 +184,25 @@ function resolvePython() {
     // rename 失败且 venvPython 已存在 = 另一进程已就位，用它的；
     // rename 失败且 venvPython 仍缺失 = 共享路径残留半成品，安全校验后清掉再重试一次。
     const staging = mkdtempSync(path.join(os.tmpdir(), "spec-dev-skill-venv-"));
-    if (process.platform !== "win32") chmodSync(staging, 0o700);
-    run(directPython, ["-m", "venv", staging], "create skill validation venv");
     try {
-      ensureSafeVenvDir(venvDir);
-      renameSync(staging, venvDir);
-    } catch {
-      ensureSafeVenvDir(venvDir);
-      if (!existsSync(venvPython)) {
-        rmSync(venvDir, { recursive: true, force: true });
-        try {
-          renameSync(staging, venvDir);
-        } catch {
-          rmSync(staging, { recursive: true, force: true });
+      if (process.platform !== "win32") chmodSync(staging, 0o700);
+      run(directPython, ["-m", "venv", staging], "create skill validation venv");
+      try {
+        ensureSafeVenvDir(venvDir);
+        renameSync(staging, venvDir);
+      } catch {
+        ensureSafeVenvDir(venvDir);
+        if (!existsSync(venvPython)) {
+          rmSync(venvDir, { recursive: true, force: true });
+          try {
+            renameSync(staging, venvDir);
+          } catch {
+            // 并发进程刚就位；finally 会清理未移动的 staging
+          }
         }
-      } else {
-        rmSync(staging, { recursive: true, force: true });
       }
+    } finally {
+      rmSync(staging, { recursive: true, force: true });
     }
   }
   ensureSafeVenvDir(venvDir);
