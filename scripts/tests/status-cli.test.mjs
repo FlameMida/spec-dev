@@ -7,11 +7,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const entry=path.join(repoRoot,'scripts/status.mjs'),scope=path.join(realpathSync(os.tmpdir()),'spec-dev-status-cli');
+const entry=path.join(repoRoot,'scripts/status.mjs'),tmpRoot=realpathSync(os.tmpdir());
 const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const write=(root,p,s)=>{const f=path.join(root,p);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,s);};
-function fixture(fn){mkdirSync(scope,{recursive:true});const dir=mkdtempSync(path.join(scope,'cli-'));try{const root=path.join(dir,'main');mkdirSync(root);git(root,'init','-q');git(root,'-c','user.name=Status Test','-c','user.email=status@example.invalid','-c','core.hooksPath=/dev/null','commit','--allow-empty','-qm','init');return fn(root,dir);}finally{rmSync(dir,{recursive:true,force:true});}}
-function call(root,args=['--json']){const p=spawnSync(process.execPath,[entry,...args],{cwd:root,encoding:'utf8',env:{...process.env,GIT_CEILING_DIRECTORIES:scope}});return {exit:p.status,out:p.stdout,err:p.stderr,data:p.stdout.startsWith('{')?JSON.parse(p.stdout):null};}
+function fixture(fn){const dir=mkdtempSync(path.join(tmpRoot,'spec-dev-status-cli-'));try{const root=path.join(dir,'main');mkdirSync(root);git(root,'init','-q');git(root,'-c','user.name=Status Test','-c','user.email=status@example.invalid','-c','core.hooksPath=/dev/null','commit','--allow-empty','-qm','init');return fn(root,dir);}finally{rmSync(dir,{recursive:true,force:true});}}
+function call(root,args=['--json']){const p=spawnSync(process.execPath,[entry,...args],{cwd:root,encoding:'utf8',env:{...process.env,GIT_CEILING_DIRECTORIES:tmpRoot}});return {exit:p.status,out:p.stdout,err:p.stderr,data:p.stdout.startsWith('{')?JSON.parse(p.stdout):null};}
 function plan(root,opts={}){
  const ids=['T00','T01'];write(root,'.spec-dev/F/spec/f-design.md','---\nspec_dev:\n  status: active\n  feature: F\n---\n');
  write(root,'.spec-dev/F/plan/index.md','| 任务 | 依赖 | 消费接口 | 产出接口 |\n|---|---|---|---|\n| T00 a | — | a | b |\n| T01 b | T00 | a | b |');

@@ -184,3 +184,50 @@ test('non-regular entries (dangling symlink, gitlink, ENOTDIR) do not bypass act
   assert.equal(guard(f,['--hook'],{input:JSON.stringify({tool_name:'Edit',tool_input:{file_path:'src/app.mjs'}})}).status,2,'ENOTDIR in worktree must not bypass active spec');
   assert.equal(guard(f,['--worktree']).status,2);
 });
+
+test('H1/L1 read-only PreToolUse short-circuits during merge conflicts and Stop warn-only honors event.cwd',t=>{
+  const f=workflowFixture(t);
+  // Create a genuine merge conflict (unmerged index entries)
+  const mainBranch=f.git('branch','--show-current');
+  f.git('checkout','-qb','conflict-side');
+  f.put('conflict.txt','side\n');
+  f.commit('side change');
+  f.git('checkout','-q',mainBranch);
+  f.put('conflict.txt','main\n');
+  f.commit('main change');
+  try{f.git('merge','conflict-side');}catch{/* expected merge conflict */}
+  assert.ok(f.git('ls-files','--unmerged').length>0,'fixture must have unmerged index entries');
+
+  // Read-only PreToolUse must exit 0 even with unmerged index entries
+  for(const payload of [
+    {tool_name:'Read',tool_input:{file_path:'src/app.mjs'}},
+    {tool_name:'Grep',tool_input:{path:'src/app.mjs'}},
+    {tool_name:'Bash',tool_input:{command:'git status'}},
+  ]){
+    const r=guard(f,['--hook'],{input:JSON.stringify(payload)});
+    assert.equal(r.status,0,`read-only tool blocked during merge conflict: ${JSON.stringify(payload)}\n${r.stderr}`);
+  }
+  // Write tool touching covered file still fails closed during merge conflict
+  const writeDuringConflict=guard(f,['--hook'],{input:JSON.stringify({tool_name:'Edit',tool_input:{file_path:'src/app.mjs'}})});
+  assert.equal(writeDuringConflict.status,2,'write tool should still block during unmerged state');
+
+  // Abort merge and verify L1: symlinked subdir baseCwd + Stop --worktree --warn-only event.cwd
+  f.git('merge','--abort');
+  const sub=path.join(f.root,'packages/sub');
+  mkdirSync(sub,{recursive:true});
+  const linkedSub=path.join(f.outer,'linked-sub');
+  symlinkSync(sub,linkedSub);
+  const viaLinkedSub=guard(f,['--hook'],{
+    cwd:f.outer,
+    input:JSON.stringify({cwd:linkedSub,tool_name:'Edit',tool_input:{file_path:'../../src/app.mjs'}}),
+  });
+  assert.equal(viaLinkedSub.status,2,`symlinked subdir baseCwd must resolve ../../src/app.mjs inside repo: ${viaLinkedSub.stderr}`);
+
+  f.put('src/app.mjs','export const value=99;\n');
+  const stopWarn=guard(f,['--worktree','--warn-only'],{
+    cwd:f.outer,
+    input:JSON.stringify({hook_event_name:'Stop',cwd:f.root}),
+  });
+  assert.equal(stopWarn.status,0,stopWarn.stderr);
+  assert.match(JSON.parse(stopWarn.stdout).systemMessage,/src\/app\.mjs/);
+});

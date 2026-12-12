@@ -73,6 +73,10 @@ function ensureSafeStateDir(dir, allowCreate) {
     if (err?.code !== "ENOENT" || !allowCreate) return false;
     try {
       mkdirSync(dir, { mode: 0o700 });
+    } catch (mkdirErr) {
+      if (mkdirErr?.code !== "EEXIST") return false;
+    }
+    try {
       st = lstatSync(dir);
     } catch {
       return false;
@@ -144,7 +148,7 @@ for (const rel of specs) {
     const text = readFileSync(path.join(root, rel), "utf8");
     const status = parseFrontmatter(text)?.spec_dev?.status;
     if (!status || typeof status !== "string") continue;
-    if (statusCount[status] !== undefined) statusCount[status] += 1;
+    if (Object.hasOwn(statusCount, status)) statusCount[status] += 1;
     else if (status !== "draft") unknownStatus.set(status, (unknownStatus.get(status) || 0) + 1);
   } catch {
     // 单文件读取失败不影响注入

@@ -158,7 +158,9 @@ test('subdirectory session and symlinked event.cwd resolve hook commands, relati
   const customStop = { type: 'command', command: 'node scripts/spec-dev/check-spec-drift.mjs --worktree && echo custom', timeout: 42 };
   writeFileSync(claudeFile, JSON.stringify({
     hooks: {
-      PreToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: 'node scripts/spec-dev/check-spec-drift.mjs --hook', timeout: 19 }] }],
+      PreToolUse: [
+        { matcher: 'Edit|Write|NotebookEdit', hooks: [{ type: 'command', command: 'node scripts/spec-dev/check-spec-drift.mjs --hook', timeout: 19 }] },
+      ],
       Stop: [{ hooks: [{ type: 'command', command: 'node scripts/spec-dev/check-spec-drift.mjs --worktree --warn-only', timeout: 21 }, customStop] }],
       SessionStart: [{ hooks: [{ type: 'command', command: 'node scripts/spec-dev/session-context.mjs', timeout: 13 }] }],
     },
@@ -174,6 +176,7 @@ test('subdirectory session and symlinked event.cwd resolve hook commands, relati
   const claudeHooks = read(claudeFile).hooks;
   const codexHooks = read(codexFile).hooks;
   const rootPrefix = 'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/';
+  assert.equal(claudeHooks.PreToolUse[0].matcher, 'Edit|Write|MultiEdit|NotebookEdit', 'legacy PreToolUse matcher must upgrade to include MultiEdit');
   assert.deepEqual(claudeHooks.PreToolUse[0].hooks, [{ type: 'command', command: `${rootPrefix}check-spec-drift.mjs" --hook`, timeout: 19 }]);
   assert.deepEqual(claudeHooks.Stop[0].hooks, [
     { type: 'command', command: `${rootPrefix}check-spec-drift.mjs" --worktree --warn-only`, timeout: 21 },

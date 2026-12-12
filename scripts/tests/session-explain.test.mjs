@@ -244,6 +244,15 @@ test("symlinked state directory, dot/dotdot session_id, and event.cwd are handle
       input: JSON.stringify({ cwd: dir, source: "startup" }),
     });
     assert.match(JSON.parse(cwdOut).hookSpecificOutput.additionalContext, /1 active/);
+
+    // M4: prototype property name as spec status must be reported as unknown status health issue
+    writeFileSync(path.join(dir, rel), "---\nspec_dev:\n  status: toString\n---\n# Bad status\n");
+    const protoExplain = execFileSync("node", [script, "--explain"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, SPEC_DEV_SESSION_STATE_DIR: safeState },
+    });
+    assert.match(protoExplain, /1 health issue/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(outer, { recursive: true, force: true });

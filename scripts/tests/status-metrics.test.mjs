@@ -8,11 +8,11 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {collectStatus,renderStatus} from '../lib/status.mjs';
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const entry=path.join(repoRoot,'scripts/status.mjs'),scope=path.join(realpathSync(os.tmpdir()),'spec-dev-status-metrics');
+const entry=path.join(repoRoot,'scripts/status.mjs'),tmpRoot=realpathSync(os.tmpdir());
 const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',env:{...process.env,GIT_OPTIONAL_LOCKS:'0'},stdio:['ignore','pipe','pipe']}).trim();
 const identity=['-c','user.name=Status Test','-c','user.email=status@example.invalid','-c','core.hooksPath=/dev/null'];
 async function fixture(fn){
- await fs.mkdir(scope,{recursive:true});const dir=await fs.mkdtemp(path.join(scope,'metrics-'));
+ const dir=await fs.mkdtemp(path.join(tmpRoot,'spec-dev-status-metrics-'));
  try{const root=path.join(dir,'main');await fs.mkdir(root);git(root,'init','-q');git(root,...identity,'commit','--allow-empty','-qm','init');await fn(root);}
  finally{await fs.rm(dir,{recursive:true,force:true});}
 }
@@ -62,7 +62,7 @@ test('--metrics 读不到提交历史时标为读取失败，不影响进度记�
 }));
 test('命令行 --metrics 可与 --json 组合，重复给出时报参数错误',()=>fixture(async root=>{
  await history(root);
- const call=args=>spawnSync(process.execPath,[entry,...args],{cwd:root,encoding:'utf8',env:{...process.env,GIT_CEILING_DIRECTORIES:scope}});
+ const call=args=>spawnSync(process.execPath,[entry,...args],{cwd:root,encoding:'utf8',env:{...process.env,GIT_CEILING_DIRECTORIES:tmpRoot}});
  const json=call(['--json','--metrics']);assert.equal(json.status,0,json.stderr);
  assert.equal(JSON.parse(json.stdout).features[0].sources[0].metrics.spec_commits_after_plan,1);
  assert.match(call(['--metrics']).stdout,/计划首次提交后 spec 改动 1 次/);

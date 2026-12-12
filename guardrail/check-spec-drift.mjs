@@ -97,27 +97,41 @@ function canonicalPath(p){
 }
 // Only paths inside the repository take part; anything else is ignored.
 function repoRelative(repo,file,baseCwd=process.cwd()){
-  const relative=path.relative(repo,canonicalPath(path.resolve(baseCwd,file))).split(path.sep).join('/');
+  const resolvedBase=canonicalPath(baseCwd);
+  const relative=path.relative(repo,canonicalPath(path.resolve(resolvedBase,file))).split(path.sep).join('/');
   if(!relative||relative==='..'||relative.startsWith('../')||path.isAbsolute(relative)||relative.split('/')[0]==='.git')return null;
   return relative.normalize('NFC');
+}
+function extractEventCwd(raw){
+  if(!raw||!raw.trim())return null;
+  try{
+    const json=JSON.parse(raw);
+    return typeof json?.cwd==='string'&&json.cwd.trim()?json.cwd:null;
+  }catch{
+    return null;
+  }
 }
 try{
   if(!['--staged','--range','--push','--files','--hook','--worktree'].includes(MODE))usage();
   if(process.argv.includes('--warn-only')&&!warnOnly)usage();
   const hookPayload=MODE==='--hook'?extractHookPayload(readStdin()):null;
-  const baseCwd=hookPayload?.cwd||process.cwd();
+  if(MODE==='--hook'&&hookPayload.files.length===0)process.exit(0);
+  const eventCwd=MODE==='--hook'?hookPayload.cwd:warnOnly?extractEventCwd(readStdin()):null;
+  const baseCwd=eventCwd||process.cwd();
   const repo=realpathSync(git(baseCwd,'rev-parse','--show-toplevel'));let violations=[];
   if(MODE==='--range'||MODE==='--push'){
     const records=MODE==='--range'?rangeChecks(repo,process.argv[3]):pushChecks(repo);
     for(const record of records){process.stderr.write(JSON.stringify(record)+'\n');violations.push(...record.violations);}
   }else{
-    const view=createGitView(repo,MODE==='--staged'?'index':'worktree'),previous=createGitView(repo,'commit','HEAD');let changed;
+    let changed;
     if(MODE==='--staged')changed=files(repo,'diff','--cached','--name-only','--no-renames','-z');
     else if(MODE==='--worktree')changed=dirty(repo);
     else{
       const input=MODE==='--hook'?hookPayload.files:process.argv.slice(3);
       changed=input.map(file=>repoRelative(repo,file,baseCwd)).filter(Boolean);
+      if(MODE==='--hook'&&changed.length===0)process.exit(0);
     }
+    const view=createGitView(repo,MODE==='--staged'?'index':'worktree'),previous=createGitView(repo,'commit','HEAD');
     violations=check(changed,view,previous,MODE==='--hook'?dirty(repo):[]);
   }
   if(violations.length){

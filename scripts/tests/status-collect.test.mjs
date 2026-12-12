@@ -9,10 +9,10 @@ import {collectStatus,groupSources,renderStatus} from '../lib/status.mjs';
 import {parseRoadmap} from '../lib/status-parse.mjs';
 import {fileURLToPath} from 'node:url';
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const scope=path.join(realpathSync(os.tmpdir()),'spec-dev-status-collect');
+const tmpRoot=realpathSync(os.tmpdir());
 const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',env:{...process.env,GIT_OPTIONAL_LOCKS:'0'},stdio:['ignore','pipe','pipe']}).trim();
 async function fixture(fn){
- await fs.mkdir(scope,{recursive:true});const dir=await fs.mkdtemp(path.join(scope,'machine-'));
+ const dir=await fs.mkdtemp(path.join(tmpRoot,'spec-dev-status-collect-'));
  try{const root=path.join(dir,'main');await fs.mkdir(root);git(root,'init','-q');git(root,'-c','user.name=Status Test','-c','user.email=status@example.invalid','-c','core.hooksPath=/dev/null','commit','--allow-empty','-qm','init');await fn(root,dir);}
  finally{await fs.rm(dir,{recursive:true,force:true});}
 }

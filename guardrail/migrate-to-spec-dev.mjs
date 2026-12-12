@@ -62,6 +62,13 @@ if (isRealDir(docsDir)) {
 if (moves.length === 0) process.exit(0); // 无历史产物，静默通过
 
 log(`[spec-dev migrate] ${moves.length} legacy artifact dir(s) under docs/ → .spec-dev/ / 检测到 ${moves.length} 个历史产物目录，迁移到 .spec-dev/：`);
+if (!DRY) {
+  const targetStat = safeLstat(targetRoot);
+  if (targetStat && (targetStat.isSymbolicLink() || !targetStat.isDirectory())) {
+    process.stderr.write(`[spec-dev migrate] refusing to migrate into non-directory or symlinked target: ${targetRoot}\n`);
+    process.exit(1);
+  }
+}
 // 第一遍：仅执行目录迁移并记录实际成功迁走的目录集合
 const movedItems = [];
 const movedNames = new Set();
@@ -94,7 +101,7 @@ if (!DRY && movedItems.length > 0) {
   const escaped = [...movedNames]
     .sort((a, b) => b.length - a.length)
     .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const refRe = new RegExp(`(?<![:\\w/-])docs\\/(?=(?:${escaped.join("|")})(?:\\/|$))`, "g");
+  const refRe = new RegExp(`(?<![:\\w/-])docs\\/(?=(?:${escaped.join("|")})(?:\\/|(?![\\w.-])))`, "g");
   for (const m of movedItems) {
     rewriteRefs(m.dst, refRe);
   }

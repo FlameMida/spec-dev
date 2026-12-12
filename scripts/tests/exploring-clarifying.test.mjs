@@ -42,6 +42,10 @@ test("migrate-to-spec-dev 跳过软链并仅二阶段精确重写实际迁走的
 
   const movedDoc = [
     "- self: docs/2026-01-01-moved/spec/moved-design.md",
+    "- bare-code: `docs/2026-01-01-moved`",
+    "- bare-link: [dir](docs/2026-01-01-moved)",
+    "- bare-eol: docs/2026-01-01-moved",
+    "- sibling-prefix: docs/2026-01-01-moved-2/spec/other.md",
     "- url1: https://example.com/docs/adr/0001.md",
     "- url2: https://example.com/docs/2026-01-01-moved/spec/x.md",
     "- prefix1: mydocs/adr/x.md",
@@ -65,10 +69,25 @@ test("migrate-to-spec-dev 跳过软链并仅二阶段精确重写实际迁走的
   // Rewritten content only rewrites the actually moved dir, never URLs, prefixes, skipped, or symlinked dirs
   const rewritten = readFileSync(path.join(repo, ".spec-dev/2026-01-01-moved/spec/moved-design.md"), "utf8");
   assert.match(rewritten, /- self: \.spec-dev\/2026-01-01-moved\/spec\/moved-design\.md/);
+  assert.match(rewritten, /- bare-code: `\.spec-dev\/2026-01-01-moved`/);
+  assert.match(rewritten, /- bare-link: \[dir\]\(\.spec-dev\/2026-01-01-moved\)/);
+  assert.match(rewritten, /- bare-eol: \.spec-dev\/2026-01-01-moved\n/);
+  assert.match(rewritten, /- sibling-prefix: docs\/2026-01-01-moved-2\/spec\/other\.md/);
   assert.match(rewritten, /- url1: https:\/\/example\.com\/docs\/adr\/0001\.md/);
   assert.match(rewritten, /- url2: https:\/\/example\.com\/docs\/2026-01-01-moved\/spec\/x\.md/);
   assert.match(rewritten, /- prefix1: mydocs\/adr\/x\.md/);
   assert.match(rewritten, /- prefix2: mydocs\/2026-01-01-moved\/spec\/x\.md/);
   assert.match(rewritten, /- skipped: docs\/2026-01-02-skipped\/spec\/s\.md/);
   assert.match(rewritten, /- unmoved-adr: docs\/adr\/0001\.md/);
+
+  // L3: refuse symlinked .spec-dev target root
+  const symRepo = path.join(outer, "sym-repo");
+  const outsideTarget = path.join(outer, "outside-spec-dev");
+  mkdirSync(path.join(symRepo, "docs/adr"), { recursive: true });
+  mkdirSync(outsideTarget, { recursive: true });
+  writeFileSync(path.join(symRepo, "docs/adr/0001.md"), "# ADR\n");
+  symlinkSync(outsideTarget, path.join(symRepo, ".spec-dev"));
+  const refused = spawnSync(process.execPath, [path.join(root, "guardrail/migrate-to-spec-dev.mjs"), "--repo", symRepo], { encoding: "utf8" });
+  assert.notEqual(refused.status, 0, "symlinked .spec-dev targetRoot must be refused");
+  assert.ok(existsSync(path.join(symRepo, "docs/adr/0001.md")), "source must remain untouched when targetRoot is symlinked");
 });

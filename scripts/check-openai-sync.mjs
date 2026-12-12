@@ -16,7 +16,7 @@ const argv = process.argv.slice(2);
 let targetRoot = defaultRoot;
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === "--root") {
-    if (!argv[i + 1]) {
+    if (!argv[i + 1] || argv[i + 1].startsWith("--")) {
       console.error("Missing value for --root");
       process.exit(2);
     }
@@ -70,7 +70,10 @@ function extractFrontmatterDescription(text) {
       while (collected.length > 0 && collected[collected.length - 1] === "" && chomp !== "+") {
         collected.pop();
       }
-      if (style === "|") return collected.join("\n");
+      if (style === "|") {
+        const body = collected.join("\n");
+        return chomp === "-" ? body : chomp === "+" ? `${body}\n` : body;
+      }
       // Folded scalar (> / >- / >+): fold adjacent non-empty lines with a single space, preserve blank lines as paragraph breaks
       let out = "";
       let blankRun = 0;
@@ -83,6 +86,7 @@ function extractFrontmatterDescription(text) {
           blankRun = 0;
         }
       }
+      if (chomp === "+" && blankRun > 0) out += "\n".repeat(blankRun);
       return out;
     }
     if (rest.startsWith('"') && rest.endsWith('"') && rest.length >= 2) {

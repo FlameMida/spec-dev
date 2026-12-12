@@ -130,12 +130,14 @@ function mergeJsonHooks(file, newHooks, description) {
   const cur = existsSync(file) ? readJson(file) : {};
   if (description && !cur.description) cur.description = description;
   cur.hooks = cur.hooks || {};
+  const OWNED_PRETOOL_CMD = LEGACY_HOOK_COMMANDS.get("node scripts/spec-dev/check-spec-drift.mjs --hook");
   // Pre-pass: strip retired model-context.mjs hooks across all events (including
   // events no longer in newHooks), delete groups/event keys only when this
-  // removal emptied them, and upgrade exact legacy bare-path commands in place.
+  // removal emptied them, upgrade exact legacy bare-path commands in place, and
+  // upgrade legacy Claude PreToolUse matcher ("Edit|Write|NotebookEdit") to include MultiEdit.
   for (const [event, groups] of Object.entries(cur.hooks)) {
     if (!Array.isArray(groups)) continue;
-    let eventRemoved = false;
+    let eventMutated = false;
     const keptGroups = [];
     for (const group of groups) {
       if (!group || !Array.isArray(group.hooks)) {
@@ -155,14 +157,25 @@ function mergeJsonHooks(file, newHooks, description) {
           hook.command = LEGACY_HOOK_COMMANDS.get(hook.command);
         }
       }
+      const isOwnedPreTool = (h) => h?.type === "command" && h.command === OWNED_PRETOOL_CMD;
+      if (event === "PreToolUse" && group.matcher === "Edit|Write|NotebookEdit" && keptHooks.some(isOwnedPreTool)) {
+        eventMutated = true;
+        const ownedHooks = keptHooks.filter(isOwnedPreTool);
+        const otherHooks = keptHooks.filter((h) => !isOwnedPreTool(h));
+        if (otherHooks.length > 0) {
+          keptGroups.push({ ...group, hooks: otherHooks });
+        }
+        keptGroups.push({ ...group, matcher: "Edit|Write|MultiEdit|NotebookEdit", hooks: ownedHooks });
+        continue;
+      }
       if (keptHooks.length !== group.hooks.length) {
-        eventRemoved = true;
+        eventMutated = true;
         if (keptHooks.length > 0) keptGroups.push({ ...group, hooks: keptHooks });
       } else {
         keptGroups.push(group);
       }
     }
-    if (eventRemoved) {
+    if (eventMutated) {
       if (keptGroups.length > 0) cur.hooks[event] = keptGroups;
       else delete cur.hooks[event];
     }

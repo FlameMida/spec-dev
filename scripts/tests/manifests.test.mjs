@@ -117,4 +117,8 @@ test("check-openai-sync.mjs --root 无条件校验 trigger-evals description_und
     env: { ...process.env, SKIP_OPENAI_SYNC_CHECK: "1" },
   });
   assert.equal(realCheck.status, 0, realCheck.stderr);
+
+  // M3: --root followed by a flag token exits with code 2
+  const badRoot = spawnSync(process.execPath, [script, "--root", "--other"], { encoding: "utf8" });
+  assert.equal(badRoot.status, 2);
 });

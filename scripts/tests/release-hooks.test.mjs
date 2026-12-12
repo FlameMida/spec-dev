@@ -153,6 +153,12 @@ test('check-plugin --root ignores symlinks inside .worktrees, .spec-dev, and .pi
   }
   const res = spawnSync(process.execPath, [path.join(root, 'scripts/check-plugin.mjs'), '--root', dir], { encoding: 'utf8', env });
   assert.equal(res.status, 0, res.stderr || res.stdout);
+
+  // M3: --root with flag value or --root <other> --codex-validate rejects with exit 2
+  const flagAsRoot = spawnSync(process.execPath, [path.join(root, 'scripts/check-plugin.mjs'), '--root', '--codex-validate'], { encoding: 'utf8', env });
+  assert.equal(flagAsRoot.status, 2);
+  const combo = spawnSync(process.execPath, [path.join(root, 'scripts/check-plugin.mjs'), '--root', dir, '--codex-validate'], { encoding: 'utf8', env });
+  assert.equal(combo.status, 2);
 });
 
 test('release --dry-run ignores non-version tags when computing changelog range', t => {

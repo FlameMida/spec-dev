@@ -577,3 +577,11 @@
 - **回归与交付记录**：
   - 询问门用户选择：全量回归 `npm test` + 代验全部清单项（A1–A5）+ 本地合并 `main` 并执行 P3-4 清理。
   - 首轮 `npm test` 捕获 `skill-size.test.mjs` 4 项回归：`validate-skills.mjs` 与 `validate-output.mjs` 的主模块入口守卫使用 `path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)`，在 macOS `/var` → `/private/var` 或软链调用下返回 `false`。已补 `validate-output.mjs` 软链复现测试并改用 `realpathSync` 比较修复；复跑 `npm test` 231/231 + `visual-path.test.sh` PASS。
+- **独立复审补跑（`acp_delegate` `reviewer`，`runId: del_mxjuf73u_n50u`，exit 0）**：
+  - 按用户要求重试后独立只读审查成功完成，共报告 1 高 / 4 中 / 4 低发现，逐条核实全部成立并已先写复现测试再完成修复：
+    - **[H1]** `guardrail/check-spec-drift.mjs`：`--hook` 下 `files.length === 0`（含只读工具及全仓库外路径）立即退出 `0` 短路，避免合并冲突期未合并索引抛出 `GuardFailure` 阻断只读调用；
+    - **[M1]** `guardrail/install.mjs`：pre-pass 同步将旧版 Claude `PreToolUse` `matcher: "Edit|Write|NotebookEdit"` 升级补齐 `MultiEdit`（混有自定义 hook 时分离分组），更新 `hook-protocol.test.mjs` 真实旧夹具；
+    - **[M2]** `guardrail/migrate-to-spec-dev.mjs`：二阶段重写正则尾部改用 `(?:\/|(?![\w.-]))` 兼容反引号/括号/行尾无斜杠目录引用且不误伤兄弟前缀；
+    - **[M3]** `scripts/check-plugin.mjs` & `scripts/check-openai-sync.mjs`：`--root` 拒绝 `--` 开头参数值，`check-plugin.mjs` 显式拒绝 `--root <非默认> --codex-validate`（退出码 `2`）；
+    - **[M4]** `guardrail/session-context.mjs`：首次并发建 `stateDir` 遇 `EEXIST` 重新 `lstatSync` 校验而非退化跳过去重，`statusCount` 改用 `Object.hasOwn` 防止原型属性名绕过未知状态告警；
+    - **[L1/L2/L3/L4]** 同步修复 `--worktree --warn-only` 读取 `event.cwd`、`repoRelative` 先规范化 `baseCwd` 软链、`check-openai-sync.mjs` `>+` 尾换行、`migrate-to-spec-dev.mjs` 拒绝软链 `.spec-dev` 目标根、`status-{cli,collect,metrics}.test.mjs` 直接 `mkdtempSync` 不在 `os.tmpdir()` 遗留固定目录。

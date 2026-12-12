@@ -26,7 +26,7 @@ for (let i = 0; i < argv.length; i++) {
   } else if (arg === "--codex-validate") {
     codexValidate = true;
   } else if (arg === "--root") {
-    if (!argv[i + 1]) {
+    if (!argv[i + 1] || argv[i + 1].startsWith("--")) {
       console.error("Missing value for --root");
       printUsage();
       process.exit(2);
@@ -37,6 +37,12 @@ for (let i = 0; i < argv.length; i++) {
     printUsage();
     process.exit(2);
   }
+}
+
+if (codexValidate && repoRoot !== defaultRoot) {
+  console.error("--codex-validate cannot be combined with a non-default --root");
+  printUsage();
+  process.exit(2);
 }
 
 try {
