@@ -518,31 +518,31 @@
 - 消费：任务 1～7 全部产出
 - 产出：与宿主 cwd 及真实仓库多 worktree 状态解耦的 `status-*.test.mjs`；一致结项的 `2026-09-03-01` roadmap
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   - 在 `scripts/tests/status-cli.test.mjs` 与 `scripts/tests/status-entry.test.mjs` 新增验证：以 `realpathSync(os.tmpdir())` 作为子进程 `cwd` 运行 `status-cli` / `status-entry` / `status-collect` / `status-metrics` 测试时必须全部通过（当前裸相对路径 `'scripts/status.mjs'`、`'.worktrees/status-overview-qa'`、`'commands/status.md'` 在非仓库根 `cwd` 下会直接报错），且隔离夹具仓库的 `.worktrees/` 目录不被测试脚本污染。
   - 在 `scripts/tests/status-collect.test.mjs` 或 `status-parse.test.mjs` 对 `.spec-dev/roadmaps/2026-09-03-01-skill-ecosystem-absorption.md` 断言 `meta.status === "done"` 且所有子项目行 `status === "delivered"`、全文不含 `#8不自动结项`。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`(cd /tmp && node --test /Users/maverick/feature-dev/scripts/tests/status-entry.test.mjs /Users/maverick/feature-dev/scripts/tests/status-cli.test.mjs)`
   预期：因裸相对路径及 roadmap 仍为 `active`/`in-progress` 而失败。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - `scripts/tests/status-cli.test.mjs`、`status-collect.test.mjs`、`status-metrics.test.mjs`：将 `scope = path.resolve('.worktrees/status-overview-qa')` 改为 `path.join(realpathSync(os.tmpdir()), ...)`（必须经过 `realpathSync` 消除 macOS `/var` 与 Git `/private/var` 差异），将 `'scripts/status.mjs'` 改为基于 `fileURLToPath(import.meta.url)` 解析的绝对路径；`scripts/tests/status-entry.test.mjs` 的 `readFileSync` / `existsSync` 同样改为基于 `repoRoot` 的绝对路径。
   - `.spec-dev/roadmaps/2026-09-03-01-skill-ecosystem-absorption.md`：frontmatter `status: active` → `done`；第 29 行 `#8 p2-watchlist` 状态改为 `delivered`，范围列与第 125 行胶囊说明同步改为“AB-34 已随 `status-overview` 交付，其余 P2 观察项已随后续评估及 `ADR-0013` 工作流简化收束结项”。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`(cd /tmp && node --test "$OLDPWD"/scripts/tests/status-cli.test.mjs "$OLDPWD"/scripts/tests/status-collect.test.mjs "$OLDPWD"/scripts/tests/status-metrics.test.mjs "$OLDPWD"/scripts/tests/status-entry.test.mjs) && node scripts/check-plugin.mjs`
   预期：在 `/tmp` 下跨目录运行 4 个测试文件全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "chore(spec-dev): 隔离 status 测试临时目录并收口历史 roadmap"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：非仓库根 cwd 下 `status-entry`/`status-cli`/`status-collect` 共 13 条断言失败（裸相对路径报错、含 `.worktrees/status-overview-qa` 写入、roadmap 仍为 `active`/`in-progress`）。绿：在 `/tmp` 下运行全部 4 份测试 33/33 通过，`check-plugin.mjs` 通过。
 
 ---
 

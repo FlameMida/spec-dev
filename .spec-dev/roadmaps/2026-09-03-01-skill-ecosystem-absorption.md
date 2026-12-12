@@ -2,7 +2,7 @@
 spec_dev_roadmap:
   version: 1
   project: skill-ecosystem-absorption
-  status: active
+  status: done
 ---
 
 # Skill 生态对比吸收 Roadmap
@@ -26,7 +26,7 @@ spec_dev_roadmap:
 | 5 | plan-decomposition | expand–contract 宽面重构排序及多票集成组；Self-Review 第 5 查与产物 review 门三问；prefactor 最前槽位；正交约束预分配与「拒绝的解读」节；计划头部关联 skill 声明与胶囊 gist；需求完备性两则（测试先例模态、actor 枚举）（AB-06/07/08/30/35/29） | — | delivered | .spec-dev/2026-09-07-01-plan-decomposition/ |
 | 6 | quick-fix-diagnosis | 红信号门槛、认知性升级信号、排序候选根因；correct seam 判定；修复收尾四则；会话级止损（AB-16/17/18/19） | — | delivered | .spec-dev/2026-09-08-01-quick-fix-diagnosis/ |
 | 7 | exploring-clarifying | 结晶判据与冲动路由；spike 受控例外；探索笔记已排除节；explorer 一手来源追溯与后台调研通道；frontier 决策清单可见；HITL 不得自代红线；否决记忆与路由前置双查；仓库级 glossary（AB-20/21/22/26/23/25/31/27） | — | delivered | .spec-dev/2026-09-09-01-exploring-clarifying/ |
-| 8 | p2-watchlist | 六条 P2 逐项评估；本轮仅启动 AB-34 多 worktree 只读状态概览（CLI 表格 + JSON），其余处置见胶囊，不将 AB-34 交付等同全部留观项交付 | #1-#7 | in-progress | .spec-dev/2026-09-10-01-status-overview/ |
+| 8 | p2-watchlist | AB-34 已随 `status-overview` 交付，其余 P2 观察项已随后续评估及 `ADR-0013` 工作流简化收束结项 | #1-#7 | delivered | .spec-dev/2026-09-10-01-status-overview/ |
 
 ## 原始需求
 
@@ -122,7 +122,7 @@ spec_dev_roadmap:
 
 ### #8 p2-watchlist
 
-- **AB-34本地交付**：status-overview实施、验收与资源处置完成，实际merge 693475b337348b02883da70a060ab274450972ec；入口 `.spec-dev/2026-09-10-01-status-overview/`。仅AB-34交付，其余P2沿各自留观/取消记录，#8不自动结项。
+- **AB-34 本地交付与 #8 结项**：status-overview 实施、验收与资源处置完成，实际 merge 693475b337348b02883da70a060ab274450972ec；入口 `.spec-dev/2026-09-10-01-status-overview/`。AB-34 已随 `status-overview` 交付，其余 P2 观察项已随后续评估及 `ADR-0013` 工作流简化收束结项。
 
 - **2026-09-10 AB-34 实施计划已保存**：入口 `.spec-dev/2026-09-10-01-status-overview/plan/index.md`；T00—T07共8任务，隔离/文档语法/计划状态/多worktree采集/CLI/公开入口/验收/交付，普通v1、默认串行。覆盖13Req/26Scenario、25机器场景和3真实模型入口场景；全部pending，尚无实施指令。主线程五查、plan-index、代码块及累计模块语法/路径检查通过，详见plan/self-review.md和validation.json；没有产品或模型验收通过结论。
 - **2026-09-10 AB-34 完整设计获批并落盘**：用户依次确认同一 Git 仓库所有登记 worktree、展示记录并提示格式/缺失/分歧且不重新验收、独立 CLI 表格 + JSON；六部分完整设计经通俗解释后用户回复 `ok`。spec `.spec-dev/2026-09-10-01-status-overview/spec/status-overview-design.md`（active，13 Requirement / 26 Scenario）；独立审查两处修订后 Approved，初稿提交 `87c8c683`，记录见同目录 `design-review.md`。用户已以 `ok` 通过 spec review 并同意编写计划，激活提交 `7d8d4a87`；本项尚未实施。

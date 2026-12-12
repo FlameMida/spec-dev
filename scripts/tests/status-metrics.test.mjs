@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
+import {realpathSync} from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {execFileSync,spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {collectStatus,renderStatus} from '../lib/status.mjs';
-const entry=path.resolve('scripts/status.mjs'),scope=path.resolve('.worktrees/status-overview-qa');
+const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const entry=path.join(repoRoot,'scripts/status.mjs'),scope=path.join(realpathSync(os.tmpdir()),'spec-dev-status-metrics');
 const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',env:{...process.env,GIT_OPTIONAL_LOCKS:'0'},stdio:['ignore','pipe','pipe']}).trim();
 const identity=['-c','user.name=Status Test','-c','user.email=status@example.invalid','-c','core.hooksPath=/dev/null'];
 async function fixture(fn){

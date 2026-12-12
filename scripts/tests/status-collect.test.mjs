@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
+import {realpathSync} from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {collectStatus,groupSources,renderStatus} from '../lib/status.mjs';
-const scope=path.resolve('.worktrees/status-overview-qa');
+import {parseRoadmap} from '../lib/status-parse.mjs';
+import {fileURLToPath} from 'node:url';
+const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const scope=path.join(realpathSync(os.tmpdir()),'spec-dev-status-collect');
 const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',env:{...process.env,GIT_OPTIONAL_LOCKS:'0'},stdio:['ignore','pipe','pipe']}).trim();
 async function fixture(fn){
  await fs.mkdir(scope,{recursive:true});const dir=await fs.mkdtemp(path.join(scope,'machine-'));
@@ -108,3 +113,18 @@ test('S25 重读使用完整第二批跨文件语义值',()=>fixture(async(root)
  }});
  assert.equal(r.diagnostics.length,0);const s=r.features[0].sources[0];assert.equal(s.specs[0].status,'superseded');assert.equal(s.plan.counts.blocked,1);assert.equal(s.plan.counts.pending,0);
 }));
+
+test('P3-1/P3-2 status 测试不触碰 .worktrees 且历史 roadmap 2026-09-03-01 已一致收口为 done',async()=>{
+ const legacyWorktreePath=new RegExp('\\.worktrees/'+'status-overview-qa');
+ for(const file of ['status-cli.test.mjs','status-collect.test.mjs','status-metrics.test.mjs','status-entry.test.mjs']){
+  const src=await fs.readFile(path.join(repoRoot,'scripts/tests',file),'utf8');
+  assert.doesNotMatch(src,legacyWorktreePath,`${file} 不得写入仓库 .worktrees 临时路径`);
+ }
+ const roadmapPath=path.join(repoRoot,'.spec-dev/roadmaps/2026-09-03-01-skill-ecosystem-absorption.md');
+ const text=await fs.readFile(roadmapPath,'utf8');
+ const parsed=parseRoadmap(text);
+ assert.equal(parsed.meta.status,'done','roadmap frontmatter status 应为 done');
+ assert.ok(parsed.rows.length>0);
+ for(const row of parsed.rows)assert.equal(row.status,'delivered',`子项目 #${row.id} 应为 delivered`);
+ assert.doesNotMatch(text,/#8不自动结项/);
+});

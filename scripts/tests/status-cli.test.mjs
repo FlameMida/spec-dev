@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync,lstatSync,mkdirSync,mkdtempSync,writeFileSync,rmSync,renameSync} from 'node:fs';
+import {readFileSync,readdirSync,lstatSync,mkdirSync,mkdtempSync,realpathSync,writeFileSync,rmSync,renameSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {spawnSync,execFileSync} from 'node:child_process';
+import os from 'node:os';
 import path from 'node:path';
-const entry=path.resolve('scripts/status.mjs'),scope=path.resolve('.worktrees/status-overview-qa');
+import {fileURLToPath} from 'node:url';
+const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const entry=path.join(repoRoot,'scripts/status.mjs'),scope=path.join(realpathSync(os.tmpdir()),'spec-dev-status-cli');
 const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const write=(root,p,s)=>{const f=path.join(root,p);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,s);};
 function fixture(fn){mkdirSync(scope,{recursive:true});const dir=mkdtempSync(path.join(scope,'cli-'));try{const root=path.join(dir,'main');mkdirSync(root);git(root,'init','-q');git(root,'-c','user.name=Status Test','-c','user.email=status@example.invalid','-c','core.hooksPath=/dev/null','commit','--allow-empty','-qm','init');return fn(root,dir);}finally{rmSync(dir,{recursive:true,force:true});}}
