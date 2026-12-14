@@ -526,3 +526,7 @@
   6. `[低]` 收紧 `scripts/check-plugin.mjs` 与 `manifests.test.mjs` 的 `<svg>` 根标签 `viewBox` 全四值合法性校验（已补复现测试并修复）；统一双语 `README` 平台表子代理列能力描述、目录注释与 `guardrail/README*.md`、`AGENTS.md.snippet` 提及 Antigravity。
 - **任务外发现 / 待 CI 实机关注**：
   - Windows Runner（`windows-2022`/`windows-2025`）在默认英文代码页（CP1252）下系统自带 `bsdtar`（`tar.exe`）处理含中文字符的 `-C <destination>` 参数与 6 组合远程 CI 矩阵的端到端运行，当前 macOS 环境无法直接实测，待推送或 CI 运行时关注验证。
+- **收尾验证与交付选择**（用户询问门确认）：
+  - 回归：全量 `npm test` 通过（`node --test` 264 pass / 0 fail / 1 Windows-only skip + `visual-path.test.sh` PASS）；三项静态校验全部通过（含真实 `agy 1.5.30` `--agy-validate --require-agy`）。
+  - 验收：核心项 S1–S8 代验全部通过。
+  - 交付：本地快进合并到 `main` 并清理隔离 worktree（不推送、不发版）。
