@@ -239,7 +239,8 @@ try {
   } catch {
     // 未设置
   }
-  const real = (p) => { try { return realpathSync(p); } catch { return p; } };
+  const nativeRealpath = typeof realpathSync.native === "function" ? realpathSync.native : realpathSync;
+  const real = (p) => { try { return nativeRealpath(p); } catch { return p; } };
   const githooks = path.join(root, ".githooks");
   // worktree 中 hooksPath 常指向主工作区的 .githooks（git-common-dir 的上级），同样视为已启用
   let mainGithooks = githooks;

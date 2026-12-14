@@ -6,6 +6,7 @@ import {lstatSync,readFileSync,realpathSync} from 'node:fs';
 import path from 'node:path';
 import {parseFrontmatter,globMatch,isWithinWorkspace} from './lib/spec-data.mjs';
 import {createGitView,GuardFailure} from './lib/git-view.mjs';
+const nativeRealpath=typeof realpathSync.native==='function'?realpathSync.native:realpathSync;
 const MODE=process.argv[2],TRAILER_RE=/^spec-guard:\s*(off|skip)\b/im,LEGACY_TASK_RE=/^spec-task:/im;
 const warnOnly=MODE==='--worktree'&&process.argv.includes('--warn-only'),notices=[];
 let host='default';
@@ -94,7 +95,7 @@ function canonicalPath(p){
   const tail=[];
   while(true){
     try{
-      const real=realpathSync(cur);
+      const real=nativeRealpath(cur);
       return tail.length?path.join(real,...tail):real;
     }catch{
       const parent=path.dirname(cur);
@@ -125,7 +126,7 @@ function nearestExistingDir(p){
   while(true){
     try{
       const st=lstatSync(cur);
-      if(st.isDirectory())return realpathSync(cur);
+      if(st.isDirectory())return nativeRealpath(cur);
       const parent=path.dirname(cur);
       if(parent===cur)return null;
       cur=parent;
@@ -140,7 +141,7 @@ function resolveGitRoot(p){
   const dir=nearestExistingDir(p);
   if(!dir)return null;
   try{
-    return realpathSync(git(dir,'rev-parse','--show-toplevel'));
+    return nativeRealpath(git(dir,'rev-parse','--show-toplevel'));
   }catch{
     return null;
   }
@@ -210,7 +211,7 @@ try{
     if(MODE==='--hook'&&hookPayload.files.length===0)process.exit(0);
     const eventCwd=MODE==='--hook'?hookPayload.cwd:warnOnly?extractEventCwd(readStdin()):null;
     const baseCwd=eventCwd||process.cwd();
-    const repo=realpathSync(git(baseCwd,'rev-parse','--show-toplevel'));let violations=[];
+    const repo=nativeRealpath(git(baseCwd,'rev-parse','--show-toplevel'));let violations=[];
     if(MODE==='--range'||MODE==='--push'){
       const records=MODE==='--range'?rangeChecks(repo,process.argv[3]):pushChecks(repo);
       for(const record of records){process.stderr.write(JSON.stringify(record)+'\n');violations.push(...record.violations);}

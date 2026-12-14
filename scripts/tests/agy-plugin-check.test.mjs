@@ -346,6 +346,7 @@ test("buildDistribution 支持含空格/&/中文的 tempDir 与 output，并透�
         args: [...(args || [])],
         cwd: options?.cwd,
         env: options?.env ? { ...options.env } : undefined,
+        input: options?.input,
         windowsVerbatimArguments: options?.windowsVerbatimArguments,
         status: res.status,
       });
@@ -387,17 +388,12 @@ test("buildDistribution 支持含空格/&/中文的 tempDir 与 output，并透�
     assert.equal(isStrictSubdir(specialTempDir, packDest), true, `--pack-destination ${packDest} must be strictly inside ${specialTempDir}`);
     assert.ok(packDest.includes("tmp 包 & 甲"), `packDest lost special chars: ${packDest}`);
 
-    // tar 调用：cwd 为 packDest，-xzf 后为相对文件名，-C 后为完整保留特殊字符的 outputDir
-    assert.equal(path.resolve(tarCall.cwd), path.resolve(packDest), "tar cwd must equal packDest");
-    const xzfIdx = tarCall.args.indexOf("-xzf");
-    assert.notEqual(xzfIdx, -1);
-    const tarFileArg = tarCall.args[xzfIdx + 1];
-    assert.equal(path.isAbsolute(tarFileArg), false, `tar -xzf arg must be relative filename, got ${tarFileArg}`);
-    assert.doesNotMatch(tarFileArg, /[/\\]/, `tar -xzf arg must be bare filename, got ${tarFileArg}`);
-    const cIdx = tarCall.args.indexOf("-C");
-    assert.notEqual(cIdx, -1);
-    assert.equal(path.resolve(tarCall.args[cIdx + 1]), path.resolve(outputDir));
-    assert.ok(tarCall.args[cIdx + 1].includes(`out ${format} 包 & 甲`));
+    // tar 调用：cwd 为完整保留特殊字符的 outputDir，纯 ASCII 参数经 stdin 解压（规避 Windows bsdtar ANSI argv 损坏中文 -C 路径与盘符冒号问题）
+    assert.equal(path.resolve(tarCall.cwd), path.resolve(outputDir), "tar cwd must equal outputDir");
+    assert.ok(tarCall.cwd.includes(`out ${format} 包 & 甲`), `tar cwd lost special chars: ${tarCall.cwd}`);
+    assert.deepEqual(tarCall.args, ["-xzf", "-", "--strip-components=1"]);
+    assert.equal(Buffer.isBuffer(tarCall.input), true, "tar input must be a tarball Buffer");
+    assert.ok(tarCall.input.length > 0, "tar input Buffer must be non-empty");
 
     if (process.platform === "win32") {
       const expectedTarExe = resolveWindowsTar(testEnv);
@@ -1034,10 +1030,12 @@ test("Scenario: check-plugin --codex-validate --agy-validate 双标志顺序执�
   } else {
     const hostNpm = findExecutableOnPath(["npm"]);
     const hostTar = findExecutableOnPath(["tar"]);
+    const hostGzip = findExecutableOnPath(["gzip"]);
     assert.ok(hostNpm && hostTar, "POSIX host must have npm and tar");
     symlinkSync(process.execPath, path.join(buildOnlyBin, "node"));
     symlinkSync(hostNpm, path.join(buildOnlyBin, "npm"));
     symlinkSync(hostTar, path.join(buildOnlyBin, "tar"));
+    if (hostGzip) symlinkSync(hostGzip, path.join(buildOnlyBin, "gzip"));
   }
 
   const res = spawnSync(
@@ -1065,10 +1063,12 @@ test("Scenario: check-plugin --codex-validate --agy-validate 双标志顺序执�
 
   const hostNpm = findExecutableOnPath(["npm"]);
   const hostTar = findExecutableOnPath(["tar"]);
+  const hostGzip = findExecutableOnPath(["gzip"]);
   assert.ok(hostNpm && hostTar);
   symlinkSync(process.execPath, path.join(shimBin, "node"));
   symlinkSync(hostNpm, path.join(shimBin, "npm"));
   symlinkSync(hostTar, path.join(shimBin, "tar"));
+  if (hostGzip) symlinkSync(hostGzip, path.join(shimBin, "gzip"));
 
   const pluginId = `spec-dev@${codexMarketplaceName}`;
   const fakeCodexPath = path.join(shimBin, "codex");

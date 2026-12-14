@@ -136,9 +136,12 @@ export function buildDistribution(
     mkdirSync(destination, { recursive: true });
     created = true;
     const tarCmd = process.platform === "win32" ? resolveWindowsTar(cleanEnv) : "tar";
-    run(tarCmd, ["-xzf", pack.filename, "-C", destination, "--strip-components=1"], {
-      cwd: temporary,
+    // Extract via stdin with cwd=destination so tar argv stays pure ASCII (avoids Windows bsdtar ANSI code-page corruption on Unicode -C paths and GNU tar drive-letter colon parsing).
+    const archiveBuffer = readFileSync(path.join(temporary, pack.filename));
+    run(tarCmd, ["-xzf", "-", "--strip-components=1"], {
+      cwd: destination,
       env: cleanEnv,
+      input: archiveBuffer,
       spawnImpl,
     });
     // Codex 0.164.0 unconditionally skips hooks for Agent Plugins packages.
@@ -167,13 +170,16 @@ export function buildDistribution(
   }
 }
 
-function run(command, args, { cwd, env, windowsVerbatimArguments, spawnImpl }) {
+function run(command, args, { cwd, env, input, windowsVerbatimArguments, spawnImpl }) {
   const options = {
     cwd,
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
     env,
   };
+  if (input !== undefined) {
+    options.input = input;
+  }
   if (windowsVerbatimArguments !== undefined) {
     options.windowsVerbatimArguments = windowsVerbatimArguments;
   }
