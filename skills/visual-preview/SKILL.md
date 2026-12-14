@@ -8,6 +8,8 @@ description: >-
 
 > **外部搜索统一入口**：外部检索先加载 anysearch skill；不可用再用宿主自带的搜索工具。
 
+> **宿主适配**：提问用宿主的提问工具，没有就发普通消息并停下等回复；有子代理能力才派发，没有就由主线程完成并注明；进度工具可用可不用，以落盘文件为准；需要其他 skill 时按名称加载，加载不到就读同级目录下的 `SKILL.md`。
+
 # 可视化预览（Visual Preview）
 
 在浏览器里给用户看原型、图示和可点选的方案，用户的选择会回到对话。只有看图比读文字更清楚的问题才用它。
@@ -47,7 +49,7 @@ description: >-
 # 命中自动入口或已有明确预览请求后启动；将返回 URL 交给 ego-lite。--project-dir 支持持久化和同端口重启。
 # --open：第一屏就绪时在用户的系统浏览器里自动打开预览；远程、无头环境不带。
 # --theme-css <file>：注入项目的 design tokens/CSS 变量，让 frame 里的草稿用项目自己的配色；盘点到令牌文件时带上。
-# ${CLAUDE_SKILL_DIR} 由平台替换为本 skill 目录；未替换时取 skill base directory。
+# ${CLAUDE_SKILL_DIR} 由平台替换为本 skill 目录；宿主没有替换时，把整个 ${CLAUDE_SKILL_DIR} 换成该 skill 的真实目录路径后再执行，不要当作空 shell 环境变量求值。
 bash "${CLAUDE_SKILL_DIR}/scripts/start-server.sh" --project-dir /path/to/project --open
 ```
 
@@ -60,13 +62,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/start-server.sh" --project-dir /path/to/projec
 
 **URL 里带会话密钥（`?key=…`）**：给用户的必须是 `url` 字段的完整 URL，连同 query string；HTTP 和 WebSocket 访问都要靠这个密钥。
 
-**平台差异**：
-
-| 平台 | 启动方式 |
-|------|----------|
-| Claude Code | 直接运行，脚本自行后台化；Windows 下自动转前台，需在 Bash 调用加 `run_in_background: true`，下一轮读 `$STATE_DIR/server-info` 取 URL |
-| Codex | 脚本检测 `CODEX_CI` 自动转前台，正常运行即可、无需额外参数 |
-| 其他 | 若环境回收后台进程，用 `--foreground` + 平台自身的后台执行机制 |
+**后台启动与前台模式**：脚本默认自行后台化；若宿主会回收后台子进程，或环境自动切为前台阻塞模式（具体宿主差异见 [宿主适配](../requirement-analysis/references/host-compat.md)），须使用宿主的持久后台命令会话启动并从 `$STATE_DIR/server-info` 读取 URL，不要用同步命令在前台阻塞等待。需要强制前台时可传 `--foreground`。
 
 远程/容器环境浏览器连不上时：`--host 0.0.0.0 --url-host localhost`（此时启动 JSON 的 `lan_urls` 列出局域网地址，可给用户在手机上打开，看移动端 mockup 更真实）。
 

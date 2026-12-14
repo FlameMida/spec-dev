@@ -11,10 +11,11 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 const pluginJsonPath = path.join(repoRoot, ".claude-plugin", "plugin.json");
 const marketplaceJsonPath = path.join(repoRoot, ".claude-plugin", "marketplace.json");
 const codexPluginJsonPath = path.join(repoRoot, ".codex-plugin", "plugin.json");
+const agyPluginJsonPath = path.join(repoRoot, ".antigravity-plugin", "plugin.json");
 const rootPluginJsonPath = path.join(repoRoot, "plugin.json");
 const packageJsonPath = path.join(repoRoot, "package.json");
 const changelogPath = path.join(repoRoot, "CHANGELOG.md");
-const versionedFiles = [pluginJsonPath, marketplaceJsonPath, codexPluginJsonPath, rootPluginJsonPath, packageJsonPath, changelogPath];
+const versionedFiles = [pluginJsonPath, marketplaceJsonPath, codexPluginJsonPath, agyPluginJsonPath, rootPluginJsonPath, packageJsonPath, changelogPath];
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
@@ -35,7 +36,7 @@ try {
 function main() {
   const plugin = JSON.parse(readFileSync(pluginJsonPath, "utf8"));
   const current = plugin.version;
-  const lastTag = git(["describe", "--tags", "--abbrev=0"], true).trim();
+  const lastTag = git(["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*"], true).trim();
   const next = resolveNextVersion(current, bumpArg);
   const tag = `v${next}`;
 
@@ -70,14 +71,17 @@ function main() {
     process.exit(0);
   }
 
-  // 保存原文，验证或 git 步骤失败时回滚版本文件。
+  // 保存原文与发版前 HEAD，验证、提交或打 tag 失败时完整回滚版本文件与提交。
   const originals = new Map(versionedFiles.map((p) => [p, readFileSync(p, "utf8")]));
+  const prevHead = git(["rev-parse", "HEAD"]).trim();
+  let committed = false;
 
   try {
     plugin.version = next;
     writeFileSync(pluginJsonPath, JSON.stringify(plugin, null, 2) + "\n");
     writeVersionField(marketplaceJsonPath, ["metadata", "version"], current, next);
     writeVersionField(codexPluginJsonPath, ["version"], current, next);
+    writeVersionField(agyPluginJsonPath, ["version"], current, next);
     writeVersionField(rootPluginJsonPath, ["version"], current, next);
     writeVersionField(packageJsonPath, ["version"], current, next);
     writeFileSync(
@@ -85,19 +89,34 @@ function main() {
       changelog.slice(0, insertAt) + section + "\n" + changelog.slice(insertAt)
     );
 
-    const validation = spawnSync(process.execPath, [path.join(repoRoot, "scripts/check-plugin.mjs"), "--codex-validate"], {
-      cwd: repoRoot, stdio: "inherit",
-    });
+    const validation = spawnSync(
+      process.execPath,
+      [path.join(repoRoot, "scripts/check-plugin.mjs"), "--codex-validate", "--agy-validate"],
+      { cwd: repoRoot, stdio: "inherit" },
+    );
     if (validation.error) throw validation.error;
     if (validation.status !== 0) throw new Error("Release package validation failed / 发布包验证失败");
 
     git(["add", ...versionedFiles]);
     git(["commit", "-m", `release: ${tag}`]);
+    committed = true;
     git(["tag", "-a", tag, "-m", `release ${tag}`]);
     console.log(`Commit and tag ${tag} created; git push with push.followTags=true will publish them. / 已创建提交与 tag ${tag}；启用 push.followTags=true 后执行 git push 即可推送。`);
   } catch (err) {
-    for (const [p, content] of originals) writeFileSync(p, content);
+    if (committed) {
+      try {
+        git(["reset", "--soft", prevHead]);
+      } catch (resetErr) {
+        console.error(
+          `Release failed after commit and automatic reset failed. Recover manually with:\n` +
+            `  git reset --soft ${prevHead} && git restore --staged . && git checkout -- .\n` +
+            `Original error: ${err.message ?? err}\nReset error: ${resetErr.message ?? resetErr}`,
+        );
+        process.exit(1);
+      }
+    }
     git(["restore", "--staged", ...versionedFiles], true);
+    for (const [p, content] of originals) writeFileSync(p, content);
     console.error(`Release failed; version and CHANGELOG changes rolled back. Reason / 发布失败，已回滚版本号与 CHANGELOG 改动。原因：\n${err.message ?? err}`);
     process.exit(1);
   }

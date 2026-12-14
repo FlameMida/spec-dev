@@ -6,11 +6,10 @@
 // 装什么：
 //   scripts/spec-dev/check-spec-drift.mjs   核心校验器
 //   scripts/spec-dev/session-context.mjs    会话上下文注入脚本（含守卫健康自检）
-//   scripts/spec-dev/model-context.mjs      按实际模型启用协作增强（无 spec 也适用）
-//   scripts/spec-dev/model-collaboration.md 共享规则的安装副本
 //   scripts/spec-dev/migrate-to-spec-dev.mjs 历史产物迁移脚本（docs/ → .spec-dev/）
-//   .claude/settings.json                   合并漂移守卫与模型生命周期 hooks（Claude Code）
-//   .codex/hooks.json                       合并漂移守卫与模型生命周期 hooks（Codex）
+//   .claude/settings.json                   合并漂移守卫与会话上下文 hooks（Claude Code）
+//   .codex/hooks.json                       合并漂移守卫与会话上下文 hooks（Codex）
+//   .agents/hooks.json                      合并漂移守卫与会话上下文 hooks（Antigravity）
 //   CLAUDE.md / AGENTS.md                    追加/更新守卫软提示段（标记块内幂等替换）
 //   .githooks/{pre-commit,pre-push}          版本化 git hooks + git config core.hooksPath（除非 --no-git-hook；
 //                                            已设 core.hooksPath 时写入既有目录，不改配置）
@@ -30,6 +29,24 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TPL = path.join(HERE, "templates");
 // 主流程在模块顶层立即执行，常量必须先于它声明（避免 TDZ）
 const PREPARE_CMD = "git config core.hooksPath .githooks";
+const LEGACY_HOOK_COMMANDS = new Map([
+  [
+    "node scripts/spec-dev/check-spec-drift.mjs --hook",
+    'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs" --hook',
+  ],
+  [
+    "node scripts/spec-dev/check-spec-drift.mjs --worktree",
+    'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs" --worktree --warn-only',
+  ],
+  [
+    "node scripts/spec-dev/check-spec-drift.mjs --worktree --warn-only",
+    'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs" --worktree --warn-only',
+  ],
+  [
+    "node scripts/spec-dev/session-context.mjs",
+    'node "$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/session-context.mjs"',
+  ],
+]);
 const args = process.argv.slice(2);
 const opt = (name) => args.includes(name);
 const val = (name) => {
@@ -48,13 +65,11 @@ mkdirSync(scriptsDir, { recursive: true });
 copyFileSync(path.join(HERE, "check-spec-drift.mjs"), path.join(scriptsDir, "check-spec-drift.mjs"));
 mkdirSync(path.join(scriptsDir,"lib"),{recursive:true});
 for(const name of ['git-view','spec-data'])copyFileSync(path.join(HERE,'lib',name+'.mjs'),path.join(scriptsDir,'lib',name+'.mjs'));
-// Task binding was removed: drop the copies an earlier install left behind.
-for(const stale of ['task-binding.mjs','lib/task-binding.mjs','lib/task-scopes.mjs','lib/record-data.mjs','lib/write-paths.mjs'])rmSync(path.join(scriptsDir,stale),{force:true});
+// Task binding and model-scoped collaboration were removed: drop the copies an earlier install left behind.
+for(const stale of ['task-binding.mjs','lib/task-binding.mjs','lib/task-scopes.mjs','lib/record-data.mjs','lib/write-paths.mjs','model-context.mjs','model-collaboration.md'])rmSync(path.join(scriptsDir,stale),{force:true});
 copyFileSync(path.join(HERE, "session-context.mjs"), path.join(scriptsDir, "session-context.mjs"));
-copyFileSync(path.join(HERE, "model-context.mjs"), path.join(scriptsDir, "model-context.mjs"));
-copyFileSync(path.resolve(HERE, "../skills/requirement-analysis/references/model-collaboration.md"), path.join(scriptsDir, "model-collaboration.md"));
 copyFileSync(path.join(HERE, "migrate-to-spec-dev.mjs"), path.join(scriptsDir, "migrate-to-spec-dev.mjs"));
-done.push("scripts/spec-dev/{check-spec-drift,session-context,model-context,migrate-to-spec-dev}.mjs + model-collaboration.md + lib/");
+done.push("scripts/spec-dev/{check-spec-drift,session-context,migrate-to-spec-dev}.mjs + lib/");
 
 // 2) Claude settings.json —— 深合并 hooks
 mergeJsonHooks(
@@ -67,6 +82,13 @@ done.push(".claude/settings.json (hooks merged / hooks 已合并)");
 const codexTpl = readJson(path.join(TPL, "codex-hooks.json"));
 mergeJsonHooks(path.join(repo, ".codex", "hooks.json"), codexTpl.hooks, codexTpl.description);
 done.push(".codex/hooks.json (hooks merged / hooks 已合并)");
+
+// 3b) Antigravity .agents/hooks.json —— 幂等合并命名 hook 组（保留用户组与 enabled: false）
+mergeAntigravityHooks(
+  path.join(repo, ".agents", "hooks.json"),
+  readJson(path.join(TPL, "antigravity-hooks.json")),
+);
+done.push(".agents/hooks.json (hooks merged / hooks 已合并)");
 
 // 4) 软提示段
 if (mergeSnippet(path.join(repo, "CLAUDE.md"), readFileSync(path.join(TPL, "CLAUDE.md.snippet"), "utf8")))
@@ -116,17 +138,58 @@ function mergeJsonHooks(file, newHooks, description) {
   const cur = existsSync(file) ? readJson(file) : {};
   if (description && !cur.description) cur.description = description;
   cur.hooks = cur.hooks || {};
-  for (const [event, groups] of Object.entries(newHooks)) {
-    cur.hooks[event] = cur.hooks[event] || [];
-    // Upgrade only our exact legacy Stop command; preserve custom commands,
-    // group settings and user-selected timeouts instead of adding a second gate.
-    if (event === 'Stop') {
-      for (const hook of cur.hooks[event].flatMap(g => g.hooks || [])) {
-        if (hook.type === 'command' && hook.command === 'node scripts/spec-dev/check-spec-drift.mjs --worktree') {
-          hook.command += ' --warn-only';
+  const OWNED_PRETOOL_CMD = LEGACY_HOOK_COMMANDS.get("node scripts/spec-dev/check-spec-drift.mjs --hook");
+  // Pre-pass: strip retired model-context.mjs hooks across all events (including
+  // events no longer in newHooks), delete groups/event keys only when this
+  // removal emptied them, upgrade exact legacy bare-path commands in place, and
+  // upgrade legacy Claude PreToolUse matcher ("Edit|Write|NotebookEdit") to include MultiEdit.
+  for (const [event, groups] of Object.entries(cur.hooks)) {
+    if (!Array.isArray(groups)) continue;
+    let eventMutated = false;
+    const keptGroups = [];
+    for (const group of groups) {
+      if (!group || !Array.isArray(group.hooks)) {
+        keptGroups.push(group);
+        continue;
+      }
+      const keptHooks = group.hooks.filter(
+        (hook) =>
+          !(
+            hook?.type === "command" &&
+            typeof hook.command === "string" &&
+            hook.command.includes("scripts/spec-dev/model-context.mjs")
+          ),
+      );
+      for (const hook of keptHooks) {
+        if (hook?.type === "command" && typeof hook.command === "string" && LEGACY_HOOK_COMMANDS.has(hook.command)) {
+          hook.command = LEGACY_HOOK_COMMANDS.get(hook.command);
         }
       }
+      const isOwnedPreTool = (h) => h?.type === "command" && h.command === OWNED_PRETOOL_CMD;
+      if (event === "PreToolUse" && group.matcher === "Edit|Write|NotebookEdit" && keptHooks.some(isOwnedPreTool)) {
+        eventMutated = true;
+        const ownedHooks = keptHooks.filter(isOwnedPreTool);
+        const otherHooks = keptHooks.filter((h) => !isOwnedPreTool(h));
+        if (otherHooks.length > 0) {
+          keptGroups.push({ ...group, hooks: otherHooks });
+        }
+        keptGroups.push({ ...group, matcher: "Edit|Write|MultiEdit|NotebookEdit", hooks: ownedHooks });
+        continue;
+      }
+      if (keptHooks.length !== group.hooks.length) {
+        eventMutated = true;
+        if (keptHooks.length > 0) keptGroups.push({ ...group, hooks: keptHooks });
+      } else {
+        keptGroups.push(group);
+      }
     }
+    if (eventMutated) {
+      if (keptGroups.length > 0) cur.hooks[event] = keptGroups;
+      else delete cur.hooks[event];
+    }
+  }
+  for (const [event, groups] of Object.entries(newHooks)) {
+    cur.hooks[event] = cur.hooks[event] || [];
     for (const group of groups) {
       const cmds = new Set(
         cur.hooks[event].flatMap((g) => (g.hooks || []).map((h) => h.command)),
@@ -138,6 +201,29 @@ function mergeJsonHooks(file, newHooks, description) {
       if (existing) existing.hooks.push(...fresh);
       else cur.hooks[event].push({ ...group, hooks: fresh });
     }
+  }
+  writeFileSync(file, JSON.stringify(cur, null, 2) + "\n");
+}
+
+// 幂等合并 Antigravity .agents/hooks.json：保留用户自定义命名组与用户显式 enabled: false 开关。
+function mergeAntigravityHooks(file, tplGroups) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  let cur = {};
+  if (existsSync(file)) {
+    const raw = readFileSync(file, "utf8").trim();
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        cur = parsed;
+      }
+    }
+  }
+  for (const [groupName, groupDef] of Object.entries(tplGroups)) {
+    const nextGroup = JSON.parse(JSON.stringify(groupDef));
+    if (cur[groupName] && typeof cur[groupName] === "object" && cur[groupName].enabled === false) {
+      nextGroup.enabled = false;
+    }
+    cur[groupName] = nextGroup;
   }
   writeFileSync(file, JSON.stringify(cur, null, 2) + "\n");
 }
@@ -201,7 +287,7 @@ function installGitHooks(repo) {
         let next;
         if (cur.startsWith("#!")) {
           const nl = cur.indexOf("\n");
-          next = nl === -1 ? cur + guard : cur.slice(0, nl + 1) + guard + cur.slice(nl + 1);
+          next = nl === -1 ? cur + "\n" + guard : cur.slice(0, nl + 1) + guard + cur.slice(nl + 1);
         } else {
           next = "#!/bin/sh\n" + guard + "\n" + cur;
         }

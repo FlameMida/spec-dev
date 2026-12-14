@@ -34,8 +34,6 @@ description: >-
 
 ## 怎么聊
 
-本代理自己收到 `spec-dev collaboration: enabled` 时，另按 [模型协作增强](../requirement-analysis/references/model-collaboration.md) 执行；它不把探索变成实施，也不要求探索得出方案。
-
 - 先读相关代码和文档，再开口。项目的词汇表和以前的决定按 [context-reuse.md](../requirement-analysis/references/context-reuse.md) 查。开场简短说明你依据的假设和还缺的信息；没读到的历史数字或决定就说不知道。
 - 目标、范围不清楚时先按 clarifying 的提问规则问清；清楚了就直接探索。
 - 平时多给方向让用户挑，不连续追问。只有遇到互斥、不能同时探、用户不选就没法继续的选择时，才一次一题地问，问完回到开放讨论。
@@ -65,14 +63,7 @@ description: >-
 
 ## 被实施流程调回时
 
-executing-plans 执行中卡住时（计划与接口对不上、设计可能有错），可以回到探索模式把这个子问题想清楚，再按下表把结论写回对应的文档，回去继续执行：
-
-| 得出的结论 | 写回哪里 |
-|---|---|
-| 设计决策变了 | 修订 spec（须让用户 review 修订） |
-| 范围变了 | 回 requirement-analysis 走对应阶段 |
-| 冒出新任务 | 补进 plan（对齐任务结构） |
-| 假设被推翻 | 修正对应文档并记录 |
+executing-plans 执行中遇到契约级或意图级偏差转入探索时，把卡住的子问题想清楚，经用户确认后把结论更新回对应的 spec 或计划（范围明显膨胀或已成为另一件事时，另起新的 requirement-analysis），再由用户决定是否继续原计划。
 
 ## 环境限制
 

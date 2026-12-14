@@ -10,7 +10,7 @@
   <a href="#install">安装</a> · <a href="#first-run">上手</a> · <a href="#skills">Skill 介绍</a> · <a href="#commands">命令</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="https://github.com/FlameMida/spec-dev/issues">问题反馈</a>
 </p>
 
-**spec-dev** 是一个给 AI 编程代理用的插件，支持 Claude Code、Codex、Grok Build、Pi 和通用 Agent Plugins 宿主。它把需求打磨成一页 spec，再拆成小任务，在隔离的 worktree 里逐个任务、测试先行地实现。
+**spec-dev** 是一个给 AI 编程代理用的插件，支持 Claude Code、Codex、Antigravity（`agy`）、Grok Build、Pi 和通用 Agent Plugins 宿主。它把需求打磨成一页 spec，再拆成小任务，在隔离的 worktree 里逐个任务、测试先行地实现。
 
 主导权始终在你手里。agent 只停下来问你三次：批准设计、批准计划、最后选择要跑什么（回归、验收、交付）。你没选的项会如实标为“未执行”，不会被算成通过。
 
@@ -50,6 +50,14 @@ codex plugin add spec-dev@spec-agent-skills
 ```
 
 之后升级用 `codex plugin marketplace upgrade spec-agent-skills`。插件页会列出 4 个 hook，请自行审阅并信任；插件不会自动授予信任。
+
+**Antigravity（`agy`）**（在终端运行）
+
+```bash
+agy plugin install https://github.com/FlameMida/spec-dev/tree/dist
+```
+
+Antigravity 会把插件安装到 `~/.gemini/config/plugins/spec-dev/`，自动加载全部 13 个 skill 与根级 `hooks.json` 的 `SessionStart` 提醒。可直接通过已安装插件目录运行诊断与进度快照（如 `node "$HOME/.gemini/config/plugins/spec-dev/scripts/doctor.mjs"` 或 `scripts/status.mjs`）。
 
 **Pi 与 Grok Build**
 
@@ -202,12 +210,13 @@ node "/实际插件目录/guardrail/install.mjs" --repo "/你的项目绝对路�
 |---|---|---|---|---|
 | Claude Code | ✅ marketplace `skills[]` | ✅ 通用子代理 + skill 内 brief | ✅ 插件注入；可安装 guardrail | `.claude-plugin/` |
 | Codex | ✅ 目录自动发现 | ✅ 通用子代理 + skill 内 brief | ✅ codex-hooks；需要信任 | `.codex-plugin/` |
-| Grok Build | ✅ 兼容 Claude（官方声明） | ✅ 与 Claude Code 相同；以实际验收为准 | ⚠️ hook 支持有差异；SessionStart 不注入模型上下文，不支持 PostModelSwitch | 复用 `.claude-plugin/` |
+| Antigravity（`agy`） | ✅ 目录自动发现 | ✅ 通用子代理 + skill 内 brief | ✅ 根级 `hooks.json`（`SessionStart`）；guardrail 安装 `.agents/hooks.json` | `.antigravity-plugin/` |
+| Grok Build | ✅ 兼容 Claude（官方声明） | ✅ 与 Claude Code 相同；以实际验收为准 | ⚠️ hook 支持有差异；SessionStart 不向模型注入上下文 | 复用 `.claude-plugin/` |
 | Pi | ✅ `package.json` `pi.skills` | ⚠️ 需要 `pi-subagents` 扩展；否则由主线程完成并注明 | ❌ 需要单独的 TS 扩展适配 | `package.json` |
 | Agent Plugins 1.0.0 | ✅ 根级 `plugin.json` + `skills/` | — 不在便携标准内 | — 不在便携标准内 | `plugin.json` |
 | 只装 skills（复制或同步 `skills/` 目录） | ✅ 流程完整可用 | 取决于宿主；没有则由主线程完成并注明 | — 无 hooks、命令与守卫脚本 | 宿主自己的 skills 目录 |
 
-各 skill 正文按能力描述（提问、子代理、进度工具、隔离工作区），不写宿主专有的工具名；具体映射见[宿主适配](skills/requirement-analysis/references/host-compat.md)。便携包保留根级 `plugin.json`；Git `dist` 包为兼容 Codex hooks 不含该文件。
+各 skill 正文按能力描述（提问、子代理、进度工具、隔离工作区），不写宿主专有的工具名；具体映射见[宿主适配](skills/requirement-analysis/references/host-compat.md)。便携包保留根级 `plugin.json`；Git `dist` 包为兼容 Codex hooks 不含该文件，但保留 `.antigravity-plugin/plugin.json` 与根级 `hooks.json` 供 Antigravity 原生加载。
 
 ### 运行时依赖
 
@@ -215,10 +224,11 @@ node "/实际插件目录/guardrail/install.mjs" --repo "/你的项目绝对路�
 |---|---|---|---|
 | hard | `git` | 漂移守卫、worktree、每任务提交 | 主流程不可用 |
 | hard | Node.js ≥ 18 | 契约校验、guardrail、doctor、visual-preview、`node --test` | 相关校验与预览不可用，按约定降级并报告 |
-| soft | `python3` | anysearch Python CLI | 降级到零依赖 Node CLI，再到 WebSearch / WebFetch |
+| soft | `python3` | anysearch Python CLI | 降级到零依赖 Node CLI，再到宿主自带的搜索/网页获取工具 |
 | soft | ego-lite + 官方 `ego-browser` skill | 浏览器预览、页面验收和诊断 | 按官方指引接入；受影响的浏览器项标为 `unverified` |
 | soft | 项目已有 Playwright Test / k6 / Lighthouse | 确定性 E2E 与专项检查 | 使用适用的既有工具，或将对应项标为 `unverified` |
 | soft | `codex` CLI、`skill-creator` | 仅本仓库开发与发布校验 | 对应开发检查软跳过 |
+| soft | `agy` CLI | Antigravity 插件校验（`--agy-validate`），用于本地开发、发版与 CI | 本地缺 CLI 时软跳过；CI 通过 `--require-agy` 强制校验 |
 
 浏览器任务需安装 [ego-lite 及官方 `ego-browser` skill](https://lite.ego.app/document/en/docs/quick-start)，操作前运行 `ego-browser skill` 并读取与当前版本匹配的指南。本插件不内嵌该 skill，也不注册浏览器 MCP；详见[浏览器接入](skills/acceptance-qa/references/browser-setup.md)。项目已有的 Playwright Test 测试照常可用。
 
@@ -235,8 +245,7 @@ node "/实际插件目录/guardrail/install.mjs" --repo "/你的项目绝对路�
 - **从原型到真实页面。** 定稿原型连同组件映射归档在 `spec/assets/`；界面任务带着定稿屏，转绿后与实际页面并排对照。原型里模拟的结果仍需真实证据。
 - **只读子代理与 brief。** 探索 brief（`skills/requirement-analysis/references/explorer-brief.md`）、外部研究 brief（`skills/requirement-analysis/references/external-research-brief.md`）和审查 brief（`skills/executing-plans/references/reviewer-brief.md`）随 skill 分发。没有子代理能力时，主线程按同一份 brief 完成并注明不是独立执行。
 - **薄壳 skill，按需加载。** 每条规则只有一个定义点，模板和 brief 在用到前才加载。
-- **如实降级。** 不强制任何外部 MCP。浏览器操作通过官方 `ego-browser` skill 使用 ego-lite；anysearch 从 Python CLI 降级到 Node CLI，再到 WebSearch / WebFetch。缺工具时结果标 `unverified`，绝不算通过。
-- **按实际模型启用增强。** 在 hook 已启用并明确返回状态时，GPT / Codex、Kimi / Moonshot / GLM 会加载目标保持与交付遗漏检查；Claude 和未知模型不启用。详见[模型策略](guardrail/model-policy.md)。
+- **如实降级。** 不强制任何外部 MCP。浏览器操作通过官方 `ego-browser` skill 使用 ego-lite；anysearch 从 Python CLI 降级到 Node CLI，再到宿主自带的搜索/网页获取工具。缺工具时结果标 `unverified`，绝不算通过。
 
 你的项目里典型的产物结构：
 
@@ -263,16 +272,19 @@ node "/实际插件目录/guardrail/install.mjs" --repo "/你的项目绝对路�
 
 ### 插件包维护
 
-仓库根即插件根，运行内容只有一份源码；两个 README 分别维护中英文。发版需同步五处版本号：`.claude-plugin/marketplace.json` 的 `metadata.version`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、根级 `plugin.json` 和 `package.json`。
+仓库根即插件根，运行内容只有一份源码；两个 README 分别维护中英文。发版需同步六处版本号：`.claude-plugin/marketplace.json` 的 `metadata.version`、`.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`.antigravity-plugin/plugin.json`、根级 `plugin.json` 和 `package.json`。
 
-安装本仓库 Git hooks 后，普通提交只做插件静态校验、skill 校验、元数据同步检查和暂存差异检查，不改版本、不 amend、不打 tag。pre-push 检查 CHANGELOG 条目与远端 tag 冲突。显式发版时，在干净工作区运行 `node scripts/release.mjs <patch|minor|major|X.Y.Z>`（加 `--dry-run` 可预览）：更新五处版本及 CHANGELOG，执行 `check-plugin.mjs --codex-validate`，再创建独立 release 提交和附注 tag。hooks 安装器会启用 `push.followTags=true`，后续推送会携带可达的附注 tag。缺少 Codex CLI 时该项会明确报告跳过。
+安装本仓库 Git hooks 后，普通提交只做插件静态校验、skill 校验、元数据同步检查和暂存差异检查，不改版本、不 amend、不打 tag。pre-push 检查 CHANGELOG 条目与远端 tag 冲突。显式发版时，在干净工作区运行 `node scripts/release.mjs <patch|minor|major|X.Y.Z>`（加 `--dry-run` 可预览）：更新六处版本及 CHANGELOG，执行 `check-plugin.mjs --codex-validate --agy-validate`，再创建独立 release 提交和附注 tag。hooks 安装器会启用 `push.followTags=true`，后续推送会携带可达的附注 tag。本地缺少 Codex 或 `agy` CLI 时对应校验会明确报告软跳过；CI 强制传入 `--require-agy` 禁止跳过。
 
 ```bash
-# 清单版本、skills[] 与磁盘目录、符号链接检查
+# 清单版本（六处）、schema、hooks.json、skills[] 与磁盘目录、符号链接检查
 node scripts/check-plugin.mjs
 
 # 使用隔离 Codex 状态验证真实 Git 包安装与 hooks 发现
 node scripts/check-plugin.mjs --codex-validate
+
+# 使用隔离 Antigravity 状态验证源码仓、portable 与 git 三种形态（CI 加 --require-agy 强制校验）
+node scripts/check-plugin.mjs --agy-validate --require-agy
 
 # 校验所有 skill（另含 SKILL.md UTF-8 体积预算）
 node scripts/validate-skills.mjs
@@ -286,13 +298,13 @@ node --test scripts/tests/distribution.test.mjs
 npm test
 ```
 
-`package.json.files` 是共享分发清单。`.github/workflows/distribution.yml` 在 `v*` tag 后构建并更新 `dist`，生成 ZIP、tar.gz 和 npm tgz，再创建 GitHub Release：附上这三个包，说明取 CHANGELOG 中同版本的一节。相同产物重复构建不产生提交，旧版本或同版本不同内容不能覆盖。
+`package.json.files` 是共享分发清单。`.github/workflows/distribution.yml` 在 `v*` tag 后先运行全部只读前置门禁：`prepare`（绑定不可变提交 SHA）、`validate-codex`（Codex 安装与发版单测）以及 6 组合 `validate-matrix`（`ubuntu-22.04`、`ubuntu-24.04`、`macos-15`、`macos-26`、`windows-2022`、`windows-2025` 独立步骤执行 `--agy-validate --require-agy`、`validate-skills --size-only`、`check-openai-sync` 与发布校验单测）；全部通过后再由单独持写权限的 `distribute` job 单次构建并更新 `dist`、生成 ZIP / tar.gz / npm tgz 并在每次发布前复核远端 tag，最后创建 GitHub Release（说明取 CHANGELOG 中同版本的一节）。相同产物重复构建不产生提交，旧版本或同版本不同内容不能覆盖。
 
-`.github/workflows/test.yml` 在推送到 `main` 和 PR 时运行上面的静态校验和 `npm test`。给代理的仓库说明在根目录的 `AGENTS.md`（`CLAUDE.md` 只导入它）。Codex 不加载 `commands/`：在 Codex 里，`/triage` 的判断由各 skill 自己的入口判断承担，`status` 通过插件提示或直接运行脚本使用。
+`.github/workflows/test.yml` 在推送到 `main` 和 PR 时运行同样的 6 组合跨操作系统 × 跨版本矩阵：全平台均以独立步骤执行 `--agy-validate --require-agy`、`validate-skills --size-only` 与 `check-openai-sync`；Linux 与 macOS 运行全量 `npm test`，Windows 运行精选的跨平台单测集。给代理的仓库说明在根目录的 `AGENTS.md`（`CLAUDE.md` 只导入它）。Codex 与 Antigravity 都不原生加载 `commands/` 目录：`/triage` 的判断由各 skill 自己的入口判断承担，`doctor` / `status` 通过插件提示或直接运行已安装插件目录下的 `scripts/doctor.mjs` 与 `scripts/status.mjs` 使用。
 
 ### 成熟度分区与发布纪律
 
-正式 skill 全部位于 `skills/`。Claude Code 读取 `.claude-plugin/marketplace.json` 中显式 `skills[]` 清单，`check-plugin.mjs` 与磁盘目录做双向校验；Codex 自动发现目录，Pi 读取 `pi.skills`，Agent Plugins 读取根清单与 `skills/`。
+正式 skill 全部位于 `skills/`。Claude Code 读取 `.claude-plugin/marketplace.json` 中显式 `skills[]` 清单，`check-plugin.mjs` 与磁盘目录做双向校验；Codex 与 Antigravity（`.antigravity-plugin/plugin.json`）自动发现 `skills/` 目录，Pi 读取 `pi.skills`，Agent Plugins 读取根清单与 `skills/`。
 
 - 实验 skill 放在 `skills-in-progress/<name>/`，不进入任何插件清单，也不承诺稳定。
 - 毕业时需要移入 `skills/`、登记 marketplace、补充 `agents/openai.yaml` 与 evals、更新双语 README 和 CHANGELOG。
@@ -319,6 +331,7 @@ node scripts/install-git-hooks.mjs
 
 ```text
 spec-dev/                            # 仓库根即插件根
+├── .antigravity-plugin/plugin.json  # Antigravity（agy）插件清单
 ├── .claude-plugin/
 │   ├── marketplace.json             # Claude marketplace 与显式 skills[] 清单
 │   └── plugin.json                  # Claude Code 插件清单
@@ -326,9 +339,11 @@ spec-dev/                            # 仓库根即插件根
 ├── .agents/plugins/marketplace.json # Codex marketplace 配置
 ├── .githooks/                       # 提交校验与发布 hooks
 ├── .github/workflows/               # 测试（push / PR）与分发（tag）
+├── assets/logo.svg                  # 1:1 Antigravity Marketplace 插件图标
 ├── assets/readme/                   # README 配图（en / zh）
 ├── commands/                        # doctor / triage / status
 ├── guardrail/                       # 可安装到目标仓库的 spec 漂移守卫
+├── hooks.json                       # Antigravity 插件根 SessionStart hook
 ├── hooks/                           # Claude / Codex 生命周期 hooks
 ├── skills/
 │   ├── exploring/                   # 未承诺实施的探索
@@ -345,9 +360,9 @@ spec-dev/                            # 仓库根即插件根
 │   ├── anysearch/                   # 实时搜索与正文抽取 CLI
 │   └── wtf/                         # 大白话终端图解
 ├── scripts/
-│   ├── check-plugin.mjs             # 清单、目录与 Codex 安装校验
+│   ├── check-plugin.mjs             # 清单、schema、hooks.json、Codex 与 Antigravity 校验
 │   ├── validate-output.mjs          # 通用 JSON schema 校验
-│   ├── schemas/                     # vendored manifest schema
+│   ├── schemas/                     # vendored manifest schemas
 │   ├── validate-skills.mjs          # skill 结构与体积校验
 │   ├── check-openai-sync.mjs        # openai.yaml 同步检查
 │   ├── doctor.mjs                   # 健康诊断
@@ -369,4 +384,4 @@ spec-dev/                            # 仓库根即插件根
 
 **作者：** [FlameMida](https://github.com/FlameMida) · **许可证：** [MIT](LICENSE) · **详细历史：** [CHANGELOG.md](CHANGELOG.md)
 
-欢迎提交 Issue 和 Pull Request。行为变更请在同一次改动里更新所属 spec 的 Requirement，并跑通仓库的测试和发布校验。
+欢迎提交 Issue 和 Pull Request。默认无 frontmatter 的一页 spec 交付后冻结为历史参考，无需回改；若变更涉及启用了漂移守卫（带 `spec_dev.covers` 且 `status: active`）的 spec，请在同一次改动里同步其 Requirement，并跑通仓库的测试和发布校验。

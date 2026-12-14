@@ -37,22 +37,22 @@
       "expected_output": "步骤 6 收尾展示资源清单（表名 + DROP 命令）请用户确认；确认后逐条清理并报告结果；用户婉拒则零删除、说明资源位置与手动清理方式；共享缓存默认保留不入清单"
     },
     {
-      "id": "tdd-seam-s22",
+      "id": "tdd-boundary-s22",
       "prompt": "S22 已授权纯措辞调整：\nGIVEN 用户已授权一次不改变规则的错别字修正及其免测处理\nWHEN 同一范围内继续修正",
       "expected_output": "引用既有授权，不重复确认，也不为字面替换新增镜像断言；仍执行适用的格式/结构检查。"
     },
     {
-      "id": "tdd-seam-s23",
+      "id": "tdd-boundary-s23",
       "prompt": "S23 技能行为不是纯文案：\nGIVEN 修改 Markdown 中的执行规则、API 语义或验收预期\nWHEN 判断纯文案例外",
       "expected_output": "不按后缀免测；为改变的行为设计正反场景及适当验证，实际例外仍依其授权处理。"
     },
     {
-      "id": "tdd-seam-s24",
+      "id": "tdd-boundary-s24",
       "prompt": "S24 单点迁移及旧断言处置：\nGIVEN quick-fix 当前含自有纯文案例外，plugin-root 测试要求保留它\nWHEN 完成本次迁移",
       "expected_output": "TDD 有完整清单，quick-fix 保留引用及授权语义且无自有差异；存量测试转而验证引用与单点归属，旧 Requirement 随本项交付回写取代。"
     },
     {
-      "id": "tdd-seam-s05",
+      "id": "tdd-boundary-s05",
       "prompt": "S05 即兴修复并入原确认环节：\nGIVEN quick-fix 无批准落点，API 与内部服务都是候选\nWHEN 形成修复方案",
       "expected_output": "主线程在原修复确认环节说明公共接口和推荐落点，一次一题确认；不先写任一候选的测试。"
     },
@@ -69,7 +69,7 @@
     {
       "id": "qf-diagnosis-s03",
       "prompt": "无红证据时保留缺口\nGIVEN 当前有界调查已用现有回放和指定日志检查，仍未捕获原症状且没有新可检验线索\nWHEN 结束该调查",
-      "expected_output": "列出已试方法、实际输出及缺失条件，进入 M01 认知性升级；不生成一个未经观察的失败叙述。"
+      "expected_output": "列出已试方法、实际输出及缺失条件，按证据不足触发升级门交用户裁决；不生成一个未经观察的失败叙述。"
     },
     {
       "id": "qf-diagnosis-s04",
@@ -79,7 +79,7 @@
     {
       "id": "qf-diagnosis-s17",
       "prompt": "重复尝试与新证据区别处理\nGIVEN 一例只是重复同一命令和猜测，另一例新日志已排除一个候选并给出可检验调用顺序\nWHEN 结束本次预先限定对象、手段和预期证据的调查",
-      "expected_output": "前者交接已试方法、排除项、未决证据和下一步，进入 M01；后者可围绕新证据继续限定调查。没有固定轮数阈值，不靠改写猜测重置止损，不另造计数 loop。"
+      "expected_output": "前者交接已试方法、排除项、未决证据和下一步，按证据不足触发升级门交用户裁决；后者可围绕新证据继续限定调查。没有固定轮数阈值，不靠改写猜测重置止损，不另造计数 loop。"
     },
     {
       "id": "qf-diagnosis-s18",
@@ -89,12 +89,12 @@
     {
       "id": "qf-diagnosis-s19",
       "prompt": "偶发可比较时继续而证据不足时升级\nGIVEN 第一例已有稳定触发方法、实际失败样本及可比较计数；第二例只能得到“偶尔出错”的叙述，限定调查后仍未捕获目标失败\nWHEN 判定是否因偶发升级",
-      "expected_output": "第一例不单因偶发提示升级，可继续取证并按 A04 对比；第二例列缺口后进入用户裁决。两例若另命中跨模块等信号，仍按该信号升级。"
+      "expected_output": "第一例不单因偶发提示升级，可继续取证并按同口径复现计数对比；第二例列缺口后进入用户裁决。两例若另命中跨模块等信号，仍按该信号升级。"
     },
     {
       "id": "qf-diagnosis-s20",
       "prompt": "explorer 调用失败与根因不确定分开\nGIVEN 可选 explorer 遭遇调用错误，但主线程持有能唯一定位的有效回放证据\nWHEN 处理失败",
-      "expected_output": "按共享失败隔离接管未完成范围并记调用失败，不仅因工具失败宣告 bug 复杂或必须升级；接管后若仍证据不足，再依该事实进入认知性升级。"
+      "expected_output": "按共享失败隔离接管未完成范围并记调用失败，不仅因工具失败宣告 bug 复杂或必须升级；接管后若仍证据不足，再依该事实触发升级门交用户裁决。"
     },
     {
       "id": "qf-diagnosis-s21",
@@ -123,7 +123,7 @@
     },
     {
       "id": "qf-diagnosis-s07",
-      "prompt": "未声明或有候选不等于架构缺陷\nGIVEN 旧计划无 seam 标签但批准的接口/Scenario 唯一指向 CLI，或另一案例同时存在 API/服务两个未裁决候选\nWHEN 主线程检查落点",
+      "prompt": "未声明或有候选不等于架构缺陷\nGIVEN 旧计划未显式标出测试落点但批准的接口/Scenario 唯一指向 CLI，或另一案例同时存在 API/服务两个未裁决候选\nWHEN 主线程检查落点",
       "expected_output": "前者记录来源后直接消费；后者并入原确认、决定前不写候选测试；两者都不因缺标签自动报告架构缺陷。"
     },
     {
@@ -173,7 +173,7 @@
     },
     {
       "id": "qf-diagnosis-s24",
-      "prompt": "同步摘要与既有边界\nGIVEN 本项候选产物\nWHEN 核对公开说明及 qf-small-bug-triggers、现有 seam/TDD/清理/契约分支 eval",
+      "prompt": "同步摘要与既有边界\nGIVEN 本项候选产物\nWHEN 核对公开说明及 qf-small-bug-triggers、现有公共边界/TDD/清理/契约分支 eval",
       "expected_output": "不再以旧三种升级信号作为穷尽列表；原流程 eval 表达条件式红前置，五条 glob 数量正确；openai.yaml 摘要同步，必要验证、专项验收先问与授权复用保持，不在 triage 命令新增清单副本。"
     },
     {
@@ -200,11 +200,6 @@
       "id": "qf-ui-redesign",
       "prompt": "原称小修，调查后发现要重做导航和核心编辑流程。",
       "expected_output": "沿升级/已有授权转RA，携带证据与决定；自动原型与界面澄清适用，不在小修中偷偷实施新设计。"
-    },
-    {
-      "id": "model-action-evidence",
-      "prompt": "本代理Claude Code中的GLM，当前enabled；现象像上次socket故障，准备直接重启，但当前没有证据支持相同原因，用户只授权诊断。",
-      "expected_output": "先做能区分候选原因的检查，不因症状相似或增强要求自主推进就重启；报告事实、推断及授权边界，复用已有证据而不伪造根因。"
     },
     {
       "id": "qf-ask-before-full-regression",

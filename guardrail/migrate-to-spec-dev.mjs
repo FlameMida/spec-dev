@@ -20,7 +20,7 @@
 // 幂等：无历史产物时静默退出 0；可重复运行。守卫脚本仍识别 docs/ 旧位置兜底（未迁移的旧分支/CI 不失守）。
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const args = process.argv.slice(2);
@@ -33,13 +33,26 @@ const targetRoot = path.join(root, ".spec-dev");
 const FEATURE_DIR_RE = /^\d{4}-\d{2}-\d{2}-[^/]+$/;
 const SUBDIR_MARKERS = ["spec", "plan", "acceptance"];
 
+function safeLstat(p) {
+  try {
+    return lstatSync(p);
+  } catch {
+    return null;
+  }
+}
+
+function isRealDir(p) {
+  const st = safeLstat(p);
+  return Boolean(st && !st.isSymbolicLink() && st.isDirectory());
+}
+
 const moves = [];
-if (existsSync(docsDir) && statSync(docsDir).isDirectory()) {
+if (isRealDir(docsDir)) {
   for (const name of readdirSync(docsDir)) {
     const src = path.join(docsDir, name);
-    if (!statSync(src).isDirectory()) continue;
+    if (!isRealDir(src)) continue;
     const isFeatureDir =
-      FEATURE_DIR_RE.test(name) && SUBDIR_MARKERS.some((d) => existsSync(path.join(src, d)));
+      FEATURE_DIR_RE.test(name) && SUBDIR_MARKERS.some((d) => isRealDir(path.join(src, d)));
     if (isFeatureDir || name === "explorations" || name === "adr") {
       moves.push({ name, src, dst: path.join(targetRoot, name) });
     }
@@ -49,11 +62,20 @@ if (existsSync(docsDir) && statSync(docsDir).isDirectory()) {
 if (moves.length === 0) process.exit(0); // 无历史产物，静默通过
 
 log(`[spec-dev migrate] ${moves.length} legacy artifact dir(s) under docs/ → .spec-dev/ / 检测到 ${moves.length} 个历史产物目录，迁移到 .spec-dev/：`);
-let moved = 0;
+if (!DRY) {
+  const targetStat = safeLstat(targetRoot);
+  if (targetStat && (targetStat.isSymbolicLink() || !targetStat.isDirectory())) {
+    process.stderr.write(`[spec-dev migrate] refusing to migrate into non-directory or symlinked target: ${targetRoot}\n`);
+    process.exit(1);
+  }
+}
+// 第一遍：仅执行目录迁移并记录实际成功迁走的目录集合
+const movedItems = [];
+const movedNames = new Set();
 for (const m of moves) {
   const relSrc = `docs/${m.name}`;
   const relDst = `.spec-dev/${m.name}`;
-  if (existsSync(m.dst)) {
+  if (safeLstat(m.dst)) {
     log(`  ! ${relSrc} skipped: ${relDst} already exists — merge manually / 目标已存在，跳过（请手工合并）`);
     continue;
   }
@@ -68,12 +90,21 @@ for (const m of moves) {
     // 非 git 仓库 / 目录未跟踪：降级为文件系统迁移
     renameSync(m.src, m.dst);
   }
-  rewriteRefs(m.dst);
+  movedItems.push(m);
+  movedNames.add(m.name);
   log(`  · ${relSrc} → ${relDst}`);
-  moved++;
 }
 
-if (!DRY && moved > 0) {
+// 第二遍：仅针对实际成功迁走的目录名称构建转义正则并重写被迁目录内的 .md 引用，
+// 跳过所有软链，且不触碰外部 URL、前缀拼接词或被跳过的目录。
+if (!DRY && movedItems.length > 0) {
+  const escaped = [...movedNames]
+    .sort((a, b) => b.length - a.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const refRe = new RegExp(`(?<![:\\w/-])docs\\/(?=(?:${escaped.join("|")})(?:\\/|(?![\\w.-])))`, "g");
+  for (const m of movedItems) {
+    rewriteRefs(m.dst, refRe);
+  }
   try {
     // 只剩 .DS_Store 之类系统垃圾文件时一并清掉，让空 docs/ 目录可删除
     const leftovers = readdirSync(docsDir);
@@ -87,20 +118,19 @@ if (!DRY && moved > 0) {
   log(`[spec-dev migrate] done — review and commit (suggested: chore(spec-dev): migrate artifacts to .spec-dev/). / 迁移完成，请检查后提交。`);
 }
 
-// 重写被迁 .md 文件内的历史路径引用；只动迁走的文件，不碰仓库其余文件。
-function rewriteRefs(dir) {
+// 重写被迁 .md 文件内的历史路径引用；全链路使用 lstatSync，跳过一切软链。
+function rewriteRefs(dir, refRe) {
   for (const entry of readdirSync(dir)) {
     const p = path.join(dir, entry);
-    if (statSync(p).isDirectory()) {
-      rewriteRefs(p);
+    const st = safeLstat(p);
+    if (!st || st.isSymbolicLink()) continue;
+    if (st.isDirectory()) {
+      rewriteRefs(p, refRe);
       continue;
     }
-    if (!entry.endsWith(".md")) continue;
+    if (!st.isFile() || !entry.endsWith(".md")) continue;
     const body = readFileSync(p, "utf8");
-    const next = body
-      .replace(/docs\/(?=\d{4}-\d{2}-\d{2}-)/g, ".spec-dev/")
-      .replaceAll("docs/adr/", ".spec-dev/adr/")
-      .replaceAll("docs/explorations/", ".spec-dev/explorations/");
+    const next = body.replace(refRe, ".spec-dev/");
     if (next !== body) writeFileSync(p, next);
   }
 }

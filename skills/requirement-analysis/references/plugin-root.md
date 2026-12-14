@@ -8,11 +8,13 @@
 
 平台没有替换 `${CLAUDE_PLUGIN_ROOT}` 时，按下面的顺序解析后代入：
 
-1. 命令或 skill 正文里已被平台替换成 `/` 开头的绝对路径，直接取用。
+1. 命令或 skill 正文里已被平台替换成绝对路径（POSIX `/` 开头，或 Windows 盘符如 `C:\...` 与 UNC `\\server\share\...`），直接取用。
 2. skill base directory 上两级：skill 固定位于插件根下的 `skills/<name>/`。
-3. 已安装插件目录：Claude Code 的 plugins cache（`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`）或 Codex 的插件安装目录。
+3. 已安装插件目录：Claude Code 的 plugins cache（`~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`）、Codex 的插件安装目录，或 Antigravity 的已安装插件目录（`~/.gemini/config/plugins/<plugin>/`）。
 
 三级都失败时向用户报告"无法定位插件根"并停下，不得静默跳过，不改用相对路径。只装了 skills 的环境没有插件脚本，这些命令不可用，不影响 skill 流程。
+
+在 Antigravity 下，原生插件规范不加载 `commands/` 目录；可直接通过已安装插件目录运行脚本，例如 `node "$HOME/.gemini/config/plugins/spec-dev/scripts/doctor.mjs"` 与 `node "$HOME/.gemini/config/plugins/spec-dev/scripts/status.mjs"`（Windows 下对应 `%USERPROFILE%\.gemini\config\plugins\spec-dev\...`）。
 
 ## skill 自己的文件
 

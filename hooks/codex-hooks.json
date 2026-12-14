@@ -1,5 +1,5 @@
 {
-  "description": "spec-dev: spec notice plus model-scoped collaboration; hooks must be enabled/trusted by the host.",
+  "description": "spec-dev: session spec notice; hooks must be enabled/trusted by the host.",
   "hooks": {
     "SessionStart": [
       {
@@ -7,33 +7,6 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/guardrail/session-context.mjs\"",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/guardrail/model-context.mjs\" --host codex",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/guardrail/model-context.mjs\" --host codex",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/guardrail/model-context.mjs\" --host codex",
             "timeout": 10
           }
         ]

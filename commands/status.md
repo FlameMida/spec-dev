@@ -4,7 +4,7 @@ description: 查看同一 Git 仓库全部 worktree 的 roadmap、spec 与计划
 
 # 状态概览
 
-按[插件根解析](../skills/requirement-analysis/references/plugin-root.md)确定插件目录，运行 `node "${CLAUDE_PLUGIN_ROOT}/scripts/status.mjs"`。工具 shell 受 RTK 规则约束时加 `rtk proxy`。cwd 是用户项目。
+按[插件根解析](../skills/requirement-analysis/references/plugin-root.md)确定插件目录，运行 `node "${CLAUDE_PLUGIN_ROOT}/scripts/status.mjs"`。cwd 是用户项目。
 
 | 需要 | 加参数 |
 |---|---|

@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/spec-dev/check-spec-drift.mjs --hook",
+            "command": "node \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/check-spec-drift.mjs\" --hook",
             "timeout": 15,
             "statusMessage": "spec-dev 漂移守卫检查中"
           }
@@ -19,34 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/spec-dev/session-context.mjs",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/model-context.mjs\" --host codex",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/model-context.mjs\" --host codex",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SubagentStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/model-context.mjs\" --host codex",
+            "command": "node \"$(git rev-parse --show-toplevel 2>/dev/null || pwd)/scripts/spec-dev/session-context.mjs\"",
             "timeout": 10
           }
         ]

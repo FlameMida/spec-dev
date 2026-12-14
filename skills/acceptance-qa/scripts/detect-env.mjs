@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // acceptance-qa 前置环境检测：一次跑完文件系统/CLI 可判定项，替代模型多回合探查。
 // 用法: node detect-env.mjs [--cwd <project>]
-// MCP 连接状态无法从脚本探测，仍由模型在会话内确认——本脚本只管文件系统与本机 CLI。
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -164,19 +163,19 @@ function detectProject(projectRoot) {
     }
     if (result.stacks.includes("node")) {
       if (!result.playwright_installed && !result.e2e_framework) {
-        result.suggestions.push("未安装 E2E 框架：e2e/visual/a11y 维度需要时运行 npm install -D @playwright/test && npx playwright install chromium（不要用交互式 npm init playwright@latest）");
+        result.suggestions.push("未安装 E2E 框架：e2e/visual/a11y 维度需要时，经用户同意后运行 npm install -D @playwright/test && npx playwright install chromium（不要用交互式 npm init playwright@latest）");
       } else if (!result.playwright_installed && result.test_frameworks["@playwright/test"]) {
-        result.suggestions.push(`已声明 @playwright/test 但未安装：运行 ${result.package_manager} install`);
+        result.suggestions.push(`已声明 @playwright/test 但未安装：经用户同意后运行 ${result.package_manager} install`);
       }
       if (!result.playwright_config && result.e2e_framework !== "cypress") {
         result.suggestions.push("缺少 playwright.config.*：先核对选中检查是否需要 E2E 及现有脚本/夹具，再沿已有授权按目标项目配置；见 references/e2e-patterns.md");
       }
       if (!result.a11y_installed) {
-        result.suggestions.push("a11y 维度需要时安装 @axe-core/playwright");
+        result.suggestions.push("a11y 维度需要时，经用户同意后安装 @axe-core/playwright");
       }
     }
     if (!result.test_dir) {
-      result.suggestions.push("未发现测试目录：新建 tests/ 或 e2e/ 存放生成的测试文件");
+      result.suggestions.push("未发现测试目录：经用户同意后新建 tests/ 或 e2e/ 存放生成的测试文件");
     }
     if (!result.perf_tools.k6) {
       result.suggestions.push("k6 未安装：perf-api 维度需要时请用户安装（macOS: brew install k6），或降级 autocannon（Node 项目）并在报告注明");

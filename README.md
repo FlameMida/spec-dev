@@ -10,7 +10,7 @@
   <a href="#install">Install</a> · <a href="#first-run">First run</a> · <a href="#skills">Skills</a> · <a href="#commands">Commands</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/FlameMida/spec-dev/issues">Issues</a>
 </p>
 
-**spec-dev** is a plugin for AI coding agents: Claude Code, Codex, Grok Build, Pi, and any Agent Plugins host. It turns a request into a one-page spec, splits the spec into small tasks, and builds them one at a time, tests first, in an isolated worktree.
+**spec-dev** is a plugin for AI coding agents: Claude Code, Codex, Antigravity (`agy`), Grok Build, Pi, and any Agent Plugins host. It turns a request into a one-page spec, splits the spec into small tasks, and builds them one at a time, tests first, in an isolated worktree.
 
 You stay in charge. The agent stops only three times: to approve the design, to approve the plan, and to let you choose what runs at the end (regression, acceptance, delivery). Anything you skip is reported as skipped, never as passed.
 
@@ -50,6 +50,14 @@ codex plugin add spec-dev@spec-agent-skills
 ```
 
 Upgrade later with `codex plugin marketplace upgrade spec-agent-skills`. The plugin page lists four hooks; review and trust them yourself, because the plugin never grants trust automatically.
+
+**Antigravity (`agy`)** (run in a terminal)
+
+```bash
+agy plugin install https://github.com/FlameMida/spec-dev/tree/dist
+```
+
+Antigravity installs plugins under `~/.gemini/config/plugins/spec-dev/` and automatically loads all 13 skills plus the root `hooks.json` `SessionStart` notice. You can run `doctor` and `status` directly from the installed plugin directory (`node "$HOME/.gemini/config/plugins/spec-dev/scripts/doctor.mjs"` or `scripts/status.mjs`).
 
 **Pi and Grok Build**
 
@@ -202,12 +210,13 @@ The installer is idempotent. The default one-page spec has no frontmatter, so it
 |---|---|---|---|---|
 | Claude Code | ✅ marketplace `skills[]` | ✅ generic subagents + briefs inside skills | ✅ plugin injection; guardrail install available | `.claude-plugin/` |
 | Codex | ✅ directory auto-discovery | ✅ generic subagents + briefs inside skills | ✅ codex-hooks; trust required | `.codex-plugin/` |
-| Grok Build | ✅ Claude-compatible (official claim) | ✅ same as Claude Code; behavior subject to actual acceptance | ⚠️ hook support differs; SessionStart does not inject model context, PostModelSwitch is unsupported | reuses `.claude-plugin/` |
+| Antigravity (`agy`) | ✅ directory auto-discovery | ✅ generic subagents + briefs inside skills | ✅ root `hooks.json` (`SessionStart`); guardrail installs `.agents/hooks.json` | `.antigravity-plugin/` |
+| Grok Build | ✅ Claude-compatible (official claim) | ✅ same as Claude Code; behavior subject to actual acceptance | ⚠️ hook support differs; SessionStart does not inject context into the model | reuses `.claude-plugin/` |
 | Pi | ✅ `package.json` `pi.skills` | ⚠️ requires the `pi-subagents` extension; otherwise the main thread does the work and says so | ❌ requires a separate TS extension adaptation | `package.json` |
 | Agent Plugins 1.0.0 | ✅ root `plugin.json` + `skills/` | — outside the portable standard | — outside the portable standard | `plugin.json` |
 | Skills only (copy or sync the `skills/` directory) | ✅ full workflow | depends on the host; otherwise the main thread does the work and says so | — no hooks, commands, or guard scripts | the host's own skills directory |
 
-Skill text describes capabilities (asking the user, subagents, progress tools, isolated workspaces), never host-specific tool names. The mapping lives in [host compatibility](skills/requirement-analysis/references/host-compat.md). The portable packages keep the root `plugin.json`; the Git `dist` package omits it for Codex hook compatibility.
+Skill text describes capabilities (asking the user, subagents, progress tools, isolated workspaces), never host-specific tool names. The mapping lives in [host compatibility](skills/requirement-analysis/references/host-compat.md). The portable packages keep the root `plugin.json`; the Git `dist` package omits it for Codex hook compatibility while retaining `.antigravity-plugin/plugin.json` and root `hooks.json` for Antigravity.
 
 ### Runtime dependencies
 
@@ -215,10 +224,11 @@ Skill text describes capabilities (asking the user, subagents, progress tools, i
 |---|---|---|---|
 | hard | `git` | drift guard, worktrees, per-task commits | main workflows unavailable |
 | hard | Node.js ≥ 18 | contract validation, guardrail scripts, doctor, visual-preview, `node --test` | related validation and preview unavailable; degrade and report as documented |
-| soft | `python3` | anysearch Python CLI | falls back to the zero-dependency Node CLI, then WebSearch / WebFetch |
+| soft | `python3` | anysearch Python CLI | falls back to the zero-dependency Node CLI, then the host's built-in search/fetch tools |
 | soft | ego-lite + official `ego-browser` skill | browser previews, page acceptance, and diagnosis | follow the official setup guide; affected browser checks remain `unverified` |
 | soft | existing Playwright Test / k6 / Lighthouse | deterministic E2E and specialist checks | run applicable existing tools, or mark the row `unverified` |
 | soft | `codex` CLI, `skill-creator` | repository development and release checks only | corresponding development checks skip softly |
+| soft | `agy` CLI | Antigravity plugin validation (`--agy-validate`) in local dev, release, and CI | soft-skips locally when missing; enforced in CI via `--require-agy` |
 
 For browser work, install [ego-lite and its official `ego-browser` skill](https://lite.ego.app/document/en/docs/quick-start), then run `ego-browser skill` and read the version-matched guide before operating the browser. spec-dev does not bundle that skill or register browser MCPs; see [browser setup](skills/acceptance-qa/references/browser-setup.md). Existing Playwright Test suites keep working on their own.
 
@@ -235,8 +245,7 @@ For browser work, install [ego-lite and its official `ego-browser` skill](https:
 - **From prototype to running page.** Approved prototypes are archived under `spec/assets/` with a component mapping. UI tasks carry their prototype screens and compare the built page with them once green. Outcomes mocked in a prototype still need real evidence.
 - **Read-only subagents with briefs.** The explorer brief (`skills/requirement-analysis/references/explorer-brief.md`), external research brief (`skills/requirement-analysis/references/external-research-brief.md`), and reviewer brief (`skills/executing-plans/references/reviewer-brief.md`) ship with the skills. Without subagents, the main thread follows the same brief and says the work was not independent.
 - **Thin skills, loaded on demand.** Each rule has one home, and templates and briefs load right before they are needed.
-- **Honest degradation.** No external MCP is required. Browser work uses ego-lite through the official `ego-browser` skill; anysearch falls back from the Python CLI to the Node CLI, then to WebSearch / WebFetch. A missing tool yields `unverified`, never a pass.
-- **Model-scoped extras.** When an enabled hook reports it, GPT / Codex and Kimi / Moonshot / GLM get extra goal-tracking and delivery-omission checks; Claude and unknown models do not. See the [model policy](guardrail/model-policy.md).
+- **Honest degradation.** No external MCP is required. Browser work uses ego-lite through the official `ego-browser` skill; anysearch falls back from the Python CLI to the Node CLI, then to the host's built-in search/fetch tools. A missing tool yields `unverified`, never a pass.
 
 A typical artifact layout in your project:
 
@@ -263,16 +272,19 @@ Legacy `docs/` artifacts stay readable in place and are never migrated without e
 
 ### Plugin package maintenance
 
-The repository root is the plugin root, and runtime content has a single source tree. The two READMEs are maintained separately for English and Chinese. A release synchronizes five versions: `metadata.version` in `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, root `plugin.json`, and `package.json`.
+The repository root is the plugin root, and runtime content has a single source tree. The two READMEs are maintained separately for English and Chinese. A release synchronizes six versions: `metadata.version` in `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `.antigravity-plugin/plugin.json`, root `plugin.json`, and `package.json`.
 
-With this repository's Git hooks installed, ordinary commits run static package, skill, metadata-sync, and staged-diff checks. They never change versions, amend commits, or create tags. Pre-push checks CHANGELOG coverage and remote tag conflicts. To release from a clean working tree, run `node scripts/release.mjs <patch|minor|major|X.Y.Z>` (add `--dry-run` to preview): it updates the five versions and CHANGELOG, runs `check-plugin.mjs --codex-validate`, then creates a separate release commit and annotated tag. The hook installer enables `push.followTags=true`, so a later push includes reachable annotated tags. The Codex check reports a skip if the CLI is unavailable.
+With this repository's Git hooks installed, ordinary commits run static package, skill, metadata-sync, and staged-diff checks. They never change versions, amend commits, or create tags. Pre-push checks CHANGELOG coverage and remote tag conflicts. To release from a clean working tree, run `node scripts/release.mjs <patch|minor|major|X.Y.Z>` (add `--dry-run` to preview): it updates the six versions and CHANGELOG, runs `check-plugin.mjs --codex-validate --agy-validate`, then creates a separate release commit and annotated tag. The hook installer enables `push.followTags=true`, so a later push includes reachable annotated tags. Locally, the Codex and Antigravity checks soft-skip when their CLIs are unavailable; CI passes `--require-agy` to enforce Antigravity CLI validation without soft-skipping.
 
 ```bash
-# Manifest versions, skills[] versus disk, and symlink checks
+# Manifest versions (6 files), schemas, hooks.json, skills[] versus disk, and symlink checks
 node scripts/check-plugin.mjs
 
 # Validate real Git-package installation and hook discovery in isolated Codex state
 node scripts/check-plugin.mjs --codex-validate
+
+# Validate source, portable, and git distributions in isolated Antigravity state (add --require-agy in CI)
+node scripts/check-plugin.mjs --agy-validate --require-agy
 
 # Validate every skill (including the SKILL.md UTF-8 size budget)
 node scripts/validate-skills.mjs
@@ -286,13 +298,13 @@ node --test scripts/tests/distribution.test.mjs
 npm test
 ```
 
-`package.json.files` is the shared distribution list. After a `v*` tag, `.github/workflows/distribution.yml` builds and updates `dist`, produces ZIP, tar.gz, and npm tgz artifacts, and creates the GitHub Release with those files attached and the matching CHANGELOG section as notes. Rebuilding identical output is a no-op; older versions or different content at the same version cannot overwrite the distribution.
+`package.json.files` is the shared distribution list. After a `v*` tag, `.github/workflows/distribution.yml` first runs read-only `prepare` (binding the immutable commit SHA), `validate-codex` (Codex install/discovery and release tests), and a 6-runner `validate-matrix` (`ubuntu-22.04`, `ubuntu-24.04`, `macos-15`, `macos-26`, `windows-2022`, `windows-2025` running `--agy-validate --require-agy`, `validate-skills --size-only`, `check-openai-sync`, and release validation tests). Only after all read-only gates pass does the single write-scoped `distribute` job build and update `dist`, produce ZIP, tar.gz, and npm tgz artifacts, re-verify the remote tag before each publish step, and create the GitHub Release with the matching CHANGELOG section as notes. Rebuilding identical output is a no-op; older versions or different content at the same version cannot overwrite the distribution.
 
-`.github/workflows/test.yml` runs the static checks above and `npm test` on every push to `main` and on pull requests. Repository guidance for agents lives in the root `AGENTS.md` (`CLAUDE.md` only imports it). Codex does not load `commands/`: there, each skill's own entry check covers what `/triage` does, and `status` is used through the plugin prompt or by running the script directly.
+`.github/workflows/test.yml` runs on the same 6-runner matrix on every push to `main` and on pull requests: every OS runs `--agy-validate --require-agy`, `validate-skills --size-only`, and `check-openai-sync` in separate steps; Linux and macOS run the full `npm test` suite, while Windows runs the curated cross-platform test set. Repository guidance for agents lives in the root `AGENTS.md` (`CLAUDE.md` only imports it). Neither Codex nor Antigravity natively loads `commands/`: each skill's own entry check covers `/triage`, and `doctor` / `status` are run directly from the installed plugin directory (`scripts/doctor.mjs` and `scripts/status.mjs`).
 
 ### Maturity tiers and release discipline
 
-Stable skills live under `skills/`. Claude Code reads the explicit `skills[]` list in `.claude-plugin/marketplace.json`, and `check-plugin.mjs` verifies it in both directions against the directories on disk. Codex auto-discovers directories, Pi reads `pi.skills`, and Agent Plugins reads the root manifest plus `skills/`.
+Stable skills live under `skills/`. Claude Code reads the explicit `skills[]` list in `.claude-plugin/marketplace.json`, and `check-plugin.mjs` verifies it in both directions against the directories on disk. Codex and Antigravity (`.antigravity-plugin/plugin.json`) auto-discover directories under `skills/`, Pi reads `pi.skills`, and Agent Plugins reads the root manifest plus `skills/`.
 
 - Experimental skills live in `skills-in-progress/<name>/`, are absent from every plugin manifest, and promise no stability.
 - Graduation means moving into `skills/`, registering the marketplace entry, adding `agents/openai.yaml` and evals, and updating both READMEs plus the CHANGELOG.
@@ -319,6 +331,7 @@ Commits then check the plugin package, skills, OpenAI metadata sync, and `git di
 
 ```text
 spec-dev/                            # repository root = plugin root
+├── .antigravity-plugin/plugin.json  # Antigravity (agy) plugin manifest
 ├── .claude-plugin/
 │   ├── marketplace.json             # Claude marketplace and explicit skills[] list
 │   └── plugin.json                  # Claude Code plugin manifest
@@ -326,9 +339,11 @@ spec-dev/                            # repository root = plugin root
 ├── .agents/plugins/marketplace.json # Codex marketplace configuration
 ├── .githooks/                       # commit checks and release hooks
 ├── .github/workflows/               # tests (push / PR) and distribution (tag)
+├── assets/logo.svg                  # 1:1 Antigravity Marketplace plugin logo
 ├── assets/readme/                   # README images (en / zh)
 ├── commands/                        # doctor / triage / status
 ├── guardrail/                       # spec drift guard installable into target repositories
+├── hooks.json                       # Antigravity root SessionStart hook
 ├── hooks/                           # Claude / Codex lifecycle hooks
 ├── skills/
 │   ├── exploring/                   # exploration before implementation commitment
@@ -345,9 +360,9 @@ spec-dev/                            # repository root = plugin root
 │   ├── anysearch/                   # real-time search and page-extraction CLI
 │   └── wtf/                         # plain-language terminal diagrams
 ├── scripts/
-│   ├── check-plugin.mjs             # manifest, directory, and Codex installation checks
+│   ├── check-plugin.mjs             # manifest, schema, hooks.json, Codex & Antigravity checks
 │   ├── validate-output.mjs          # generic JSON schema validation
-│   ├── schemas/                     # vendored manifest schema
+│   ├── schemas/                     # vendored manifest schemas
 │   ├── validate-skills.mjs          # skill structure and size validation
 │   ├── check-openai-sync.mjs        # openai.yaml synchronization check
 │   ├── doctor.mjs                   # health diagnostics
@@ -369,4 +384,4 @@ spec-dev/                            # repository root = plugin root
 
 **Author:** [FlameMida](https://github.com/FlameMida) · **License:** [MIT](LICENSE) · **History:** [CHANGELOG.md](CHANGELOG.md)
 
-Issues and pull requests are welcome. For behavior changes, update the owning spec's Requirements in the same change and run the repository's tests and release checks.
+Issues and pull requests are welcome. Default one-page specs without frontmatter freeze as historical reference after delivery; if a change affects an active guarded spec (with `spec_dev.covers` and `status: active`), update its Requirements in the same change and run the repository's tests and release checks.
