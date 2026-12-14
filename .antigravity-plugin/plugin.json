@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "spec-dev",
   "displayName": "Spec Dev",
-  "version": "9.4.0",
+  "version": "9.5.0",
   "description": "中英双语的设计→计划→执行 skill 管线、全能验收、领域建模、实时搜索与 wtf 终端图解。覆盖 exploring、requirement-analysis、writing-plans、executing-plans、visual-preview、using-git-worktrees、test-driven-development、ddd-lifecycle、acceptance-qa、quick-fix、clarifying、wtf 与 anysearch。",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

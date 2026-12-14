@@ -7,6 +7,48 @@
 
 ---
 
+## [9.5.0] - 2026-12-14
+
+### ✨ 新增 (Added)
+
+- **ci**：新增 --agy-validate 校验器与多系统跨版本 CI 矩阵
+- **guardrail**：守卫安装器支持 .agents/hooks.json 并扩展 doctor Antigravity 诊断
+- **guardrail**：适配 Antigravity hooks JSON 协议并新增插件根 hooks.json
+- **antigravity**：新增 Antigravity 清单、图标、schema 校验与六处版本同步
+
+### 🔧 修复 (Fixed)
+
+- **ci**：修复 Linux gzip 隔离路径、Windows 8.3 短路径与 bsdtar 中文解压问题
+- **antigravity**：修复独立审查发现的软链工具解析、环境隔离与文档命令问题
+- **guardrail**：修复独立审查发现的冲突态只读阻断、matcher 升级与边界问题
+- **scripts**：主模块入口守卫改用 realpathSync 兼容软链路径调用
+- **scripts**：补齐收尾审查发现的 staging 回收与 doctor --root 参数校验
+- **scripts**：补齐清单与 trigger-evals 同步校验并加固脚本边界防护
+- **guardrail**：加固临时目录安全隔离并统一一页 spec 冻结口径
+- **guardrail**：修复守卫误拦只读工具与 CRLF、非普通文件、子目录三处失守
+
+### ♻️ 重构 (Changed)
+
+- **scripts**：移除空转测试夹具、接入 schema 校验并将测试移出分发包
+- **skills**：清理提示词与 evals 遗留的旧架构黑话和幽灵协议
+- **skills**：清除跨宿主私有名称泄漏并统一全部 skill 宿主适配段
+- **guardrail**：移除按模型隔离 Claude 的协作增强机制及生命周期 hooks
+
+### 📝 文档 (Docs)
+
+- **plan**：记录收尾全量回归、验收结果与交付选择
+- **antigravity**：同步 Antigravity 宿主映射、安装文档与双语 README
+- **plan**：新增 Antigravity（agy）插件完整支持实施计划
+- **spec**：落盘 Antigravity（agy）插件完整支持设计 spec
+- **plan**：新增 Claude 历史残留清理实施计划
+
+### 🧹 其他 (Misc)
+
+- **plan**：同步最新修订的 spec/plan 并记录隔离工作区
+- **spec-dev**：隔离 status 测试临时目录并收口历史 roadmap
+- **plan**：记录隔离工作区路径与分支起点
+
+
 ## [9.4.0] - 2026-11-15
 
 ### ✨ 新增 (Added)
