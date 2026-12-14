@@ -22,13 +22,14 @@ skill 只依赖 `skills/` 目录里的文件。brief、模板和脚本都随 ski
 
 ## 各宿主的具体工具
 
-| 用途 | Claude Code | Codex | 其他宿主 |
-|---|---|---|---|
-| 提问 | `AskUserQuestion` 或对话 | 可用的提问工具或对话 | 对话 |
-| 进度 | `TaskCreate` / `TaskUpdate` | `update_plan` | 宿主自带的待办工具，没有就不用 |
-| 子代理 | `Agent`（通用类型） | `spawn_agent`，需要结果时 `wait_agent` | 宿主的子代理能力；Pi 需要子代理扩展，没有就由主线程完成 |
-| 项目规范文件 | 先 `CLAUDE.md`，再 `AGENTS.md` | 先 `AGENTS.md`，再 `CLAUDE.md` | 先 `AGENTS.md` |
-| 搜索 | anysearch skill，降级到内置搜索 | anysearch skill，降级到内置搜索 | anysearch skill，降级到宿主搜索 |
+| 用途 | Claude Code | Codex | Antigravity | 其他宿主 |
+|---|---|---|---|---|
+| 提问 | `AskUserQuestion` 或对话 | 可用的提问工具或对话 | `ask_question` 或对话 | 对话 |
+| 进度 | `TaskCreate` / `TaskUpdate` | `update_plan` | `update_steps`（可用时用，不可用时按落盘文件降级） | 宿主自带的待办工具，没有就不用 |
+| 子代理 | `Agent`（通用类型） | `spawn_agent`，需要结果时 `wait_agent` | `invoke_subagent`（独立只读审查与调研） | 宿主的子代理能力；Pi 需要子代理扩展，没有就由主线程完成 |
+| 文件读写 | 内置文件工具 | 内置文件工具 / `apply_patch` | `write_file` / `edit_file` / `read_file` | 宿主内置文件工具 |
+| 项目规范文件 | 先 `CLAUDE.md`，再 `AGENTS.md` | 先 `AGENTS.md`，再 `CLAUDE.md` | 先 `AGENTS.md`（工作区 hooks 见 `.agents/hooks.json`） | 先 `AGENTS.md` |
+| 搜索 | anysearch skill，降级到内置搜索 | anysearch skill，降级到内置搜索 | anysearch skill，降级到内置搜索 | anysearch skill，降级到宿主搜索 |
 
 无法判断宿主时，按"没有的时候"一栏行事。
 
@@ -43,6 +44,11 @@ skill 只依赖 `skills/` 目录里的文件。brief、模板和脚本都随 ski
 
 - **Claude Code**：`visual-preview` 的 `start-server.sh` 默认自行后台化；在 Windows 下会自动切到前台阻塞模式，需在 `Bash` 工具调用中加 `run_in_background: true`，随后从 `$STATE_DIR/server-info` 读取 URL。
 - **Codex**：沙箱默认禁网时，搜索工具都不可用就降级为 `rg` 加本地文件阅读，并告诉用户。workspace-write 沙箱里一般可以直接 `git commit`，但 `.git/hooks/` 和 `.codex/` 只读；提交因沙箱策略失败时，请用户授权或自行提交，文件照常落盘。`visual-preview` 的 `start-server.sh` 检测到 `CODEX_CI` 会自动切到前台阻塞模式——须使用宿主的持久后台命令会话启动并从 `$STATE_DIR/server-info` 读取 URL，不要用同步命令在前台阻塞等待。
+
+### Antigravity
+
+- 原生清单位于 `.antigravity-plugin/plugin.json`，插件级 `SessionStart` 位于插件根 `hooks.json`，安装目录位于 `~/.gemini/config/plugins/`；工作区级守卫位于目标仓库 `.agents/hooks.json`（执行目录为 `.agents/`）。
+- 现行文件工具为 `write_file`、`edit_file`、`read_file`；守卫 hook 遵守退出码 `0` + JSON stdout 协议，并保留对退役旧文件写工具名的兼容。
 
 ### Grok Build 与 Pi
 

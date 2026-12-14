@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-阻止"接手者不走 spec-dev 流程、改了代码却不同步 spec"导致的文档漂移。分层防线，工具无关的硬拦截 + Claude/Codex 双侧工具面拦截 + 软提示。
+阻止"接手者不走 spec-dev 流程、改了代码却不同步 spec"导致的文档漂移。分层防线，工具无关的硬拦截 + Claude/Codex/Antigravity 工具面拦截 + 软提示。
 
 ## 一键安装到目标仓库
 
@@ -21,10 +21,11 @@ node guardrail/install.mjs [--repo <path>] [--no-git-hook] [--no-ci]
 | 编辑时拦截 · Claude | `.claude/settings.json` PreToolUse hook（退出码 2 阻断）；spec 已在工作区同步则放行 | Claude Code 会话 | 换工具即绕过 |
 | 收尾提醒 · Claude | Stop 运行 `--worktree --warn-only` 检查整个工作区（含 shell 写入）；漂移通过 `systemMessage` 提醒，退出码 0，不阻断结束 | Claude Code 会话 | 仅提示 |
 | 编辑时拦截 · Codex | `.codex/hooks.json` PreToolUse hook（退出码 2 阻断） | Codex 会话 | 换工具即绕过 |
+| 编辑时拦截 · Antigravity | `.agents/hooks.json` PreToolUse hook（`--host antigravity`，退出码 0 + JSON `decision: "deny"`；以 `.agents/` 为执行目录，相对命令写作 `node ../scripts/spec-dev/check-spec-drift.mjs --hook --host antigravity`） | Antigravity 会话（`write_file` / `edit_file` 及旧写工具名；`run_command` shell 写入由 Git hooks / CI 兜底） | 换工具或 `run_command` 写入（由 Git hooks / CI 兜底） |
 | 提交时拦截 | 版本化 `.githooks/pre-commit`（`core.hooksPath` 启用；package.json `prepare` 在 install 时自动配置，新 clone 即带闸门） | 所有本地提交，任何编辑工具 | `--no-verify` 可绕过 |
 | 推送时拦截 | 版本化 `.githooks/pre-push` 整段复查待推送区间，捕获 `--no-verify` 落下的提交 | 所有本地推送 | `--no-verify` 可绕过 |
 | **最后防线** | `.github/workflows/spec-dev-drift-guard.yml` | **所有推送/PR，工具无关** | 需仓库策略将该检查设为必需 |
-| 会话自愈 | SessionStart hook → `session-context.mjs`：注入流程义务 + 守卫健康自检（发现 `core.hooksPath` 未启用等问题时要求 agent 当场修复） | Claude / Codex 会话 | 仅提示 |
+| 会话自愈 | SessionStart hook → `session-context.mjs`：注入流程义务 + 守卫健康自检（Antigravity 在 `.agents/hooks.json` 中以 `node ../scripts/spec-dev/session-context.mjs --host antigravity` 运行，输出 `injectSteps[].systemMessage`） | Claude / Codex / Antigravity 会话 | 仅提示 |
 | 软提示 | `CLAUDE.md` / `AGENTS.md` 守卫段 | 各自 AI 工具 | 仅提示 |
 
 `check-spec-drift.mjs` 是唯一的校验器，入口模式为（`--staged` / `--range` / `--push` / `--hook` / `--worktree`）。
@@ -72,6 +73,7 @@ guardrail/
 └── templates/
     ├── claude-settings.json  # Claude hooks 片段（PreToolUse + Stop + SessionStart）
     ├── codex-hooks.json      # Codex hooks 片段
+    ├── antigravity-hooks.json # Antigravity .agents/hooks.json 片段（PreToolUse + SessionStart）
     ├── pre-commit            # 版本化 git hook（串联 .git/hooks 历史 hook）
     ├── pre-push              # 版本化 git hook（第二道闸）
     ├── github-workflow.yml   # CI

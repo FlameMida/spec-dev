@@ -142,3 +142,74 @@ test('skill 自己的脚本目录变量在 host-compat 有定义，用到的地�
     assert.match(text, /(未替换|没有替换)时/, rel(file));
   }
 });
+
+test('Antigravity 专有工具名（现行与已退役）只出现在 host-compat.md', () => {
+  const agyTools = /\b(?:invoke_subagent|define_subagent|ask_question|update_steps|write_file|edit_file|read_file|replace_file_content|multi_replace_file_content|write_to_file)\b/;
+  for (const skill of skills) for (const file of docs(skill)) {
+    const name = rel(file);
+    if (name === HOST_COMPAT) continue;
+    assert.doesNotMatch(readFileSync(file, 'utf8'), agyTools, `${name} 不得泄漏 Antigravity 专有工具名`);
+  }
+});
+
+test('Antigravity 多宿主文档按职责同步登记', () => {
+  // 1. host-compat.md
+  const compat = raw(HOST_COMPAT);
+  assert.match(compat, /Antigravity/);
+  for (const token of ['write_file', 'edit_file', 'read_file', 'ask_question', 'invoke_subagent', 'update_steps', '.agents/hooks.json', '~/.gemini/config/plugins/']) {
+    assert.ok(compat.includes(token), `host-compat.md 缺少 ${token}`);
+  }
+  assert.match(compat, /update_steps[\s\S]{0,80}(降级|落盘|不可用)/);
+
+  // 2. plugin-root.md
+  const pr = raw(PLUGIN_ROOT);
+  assert.match(pr, /~\/\.gemini\/config\/plugins/);
+  assert.match(pr, /Windows|C:\\|UNC|\\\\/);
+  assert.match(pr, /Antigravity/);
+  assert.match(pr, /scripts\/doctor\.mjs/);
+  assert.match(pr, /scripts\/status\.mjs/);
+
+  // 3. README.md 与 README.zh-CN.md
+  const en = raw('README.md');
+  const zh = raw('README.zh-CN.md');
+  for (const [name, text] of [['README.md', en], ['README.zh-CN.md', zh]]) {
+    for (const token of ['agy plugin install', '.antigravity-plugin/', 'assets/logo.svg', 'hooks.json', '--agy-validate', '--require-agy']) {
+      assert.ok(text.includes(token), `${name} 缺少 ${token}`);
+    }
+    const softRows = text.split('\n').filter((l) => l.startsWith('| soft |'));
+    assert.ok(softRows.some((l) => /`agy`\s*CLI/i.test(l)), `${name} 运行时依赖表 soft 行缺少 agy CLI`);
+    assert.match(text, /Windows[\s\S]{0,160}(cross-platform|跨平台)/i, `${name} 须明确区分 Linux/macOS 全量 npm test 与 Windows 跨平台单测集`);
+  }
+  assert.match(en, /six versions/i);
+  assert.doesNotMatch(en, /five versions/i);
+  assert.match(en, /--require-agy/);
+  assert.match(en, /skip|soft-skip/i);
+  assert.match(zh, /六处版本号|六处版本/);
+  assert.doesNotMatch(zh, /五处版本号|五处版本/);
+  assert.match(zh, /软跳过/);
+  assert.match(zh, /强制/);
+
+  // 4. guardrail 文档与模板
+  for (const file of [
+    'guardrail/README.md',
+    'guardrail/README.zh-CN.md',
+    'guardrail/templates/AGENTS.md.snippet',
+    'guardrail/templates/CLAUDE.md.snippet',
+  ]) {
+    const text = raw(file);
+    assert.match(text, /Antigravity/, `${file} 缺少 Antigravity`);
+    assert.ok(text.includes('.agents/hooks.json'), `${file} 缺少 .agents/hooks.json`);
+  }
+  for (const file of ['guardrail/README.md', 'guardrail/README.zh-CN.md']) {
+    const text = raw(file);
+    assert.ok(text.includes('run_command'), `${file} 缺少 run_command 边界说明`);
+    assert.ok(text.includes('../scripts/spec-dev/'), `${file} 缺少 ../scripts/spec-dev/ 相对路径说明`);
+  }
+
+  // 5. AGENTS.md
+  const agentsMd = raw('AGENTS.md');
+  assert.match(agentsMd, /六处版本号/);
+  assert.doesNotMatch(agentsMd, /五处版本号/);
+  assert.ok(agentsMd.includes('--agy-validate'), 'AGENTS.md 缺少 --agy-validate');
+  assert.ok(agentsMd.includes('--require-agy'), 'AGENTS.md 缺少 --require-agy');
+});

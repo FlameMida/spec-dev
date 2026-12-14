@@ -8,7 +8,7 @@ spec-dev 是给 AI 编程代理用的插件：`skills/` 下 13 个 skill、`comm
 |---|---|
 | 全量测试（约 15 秒） | `npm test` |
 | 单个测试文件 | `node --test scripts/tests/<名称>.test.mjs` |
-| 静态校验 | `node scripts/check-plugin.mjs`、`node scripts/validate-skills.mjs --size-only`、`node scripts/check-openai-sync.mjs` |
+| 静态校验 | `node scripts/check-plugin.mjs`（可加 `--agy-validate` 本地校验 / `--agy-validate --require-agy` CI 强制校验）、`node scripts/validate-skills.mjs --size-only`、`node scripts/check-openai-sync.mjs` |
 | 启用本仓库的 Git hooks | `node scripts/install-git-hooks.mjs` |
 
 改动后运行 `npm test` 和静态校验，在回复里给出实际输出。测试失败时修改动，不改已有断言；确实要改变被断言的行为时，先向用户说明。发版（`scripts/release.mjs`）、打 tag 和推送只在用户明确要求时做。
@@ -20,7 +20,7 @@ spec-dev 是给 AI 编程代理用的插件：`skills/` 下 13 个 skill、`comm
 - **`SKILL.md` 小于 20000 字节。** 只在特定情况才用到的细节放进 `references/`。
 - **改 `SKILL.md` 时一并检查同目录的 `agents/openai.yaml`。** pre-commit 要求两者一起暂存；description 没变时用 `SKIP_OPENAI_SYNC_CHECK=1` 提交。改了 description 还要同步 `evals/trigger-evals.json` 的 `description_under_test`。
 - **两份 README 一起改。** `README.md` 与 `README.zh-CN.md` 内容对应。
-- **不手改的内容**：`skills/anysearch/`（上游内嵌，用 `node scripts/update-vendored-skill.mjs --skill anysearch` 同步）、`skills/visual-preview/scripts/vendor/`、五处版本号和 CHANGELOG（由 `scripts/release.mjs` 更新）。
+- **不手改的内容**：`skills/anysearch/`（上游内嵌，用 `node scripts/update-vendored-skill.mjs --skill anysearch` 同步）、`skills/visual-preview/scripts/vendor/`、六处版本号和 CHANGELOG（由 `scripts/release.mjs` 更新）。
 - **本仓库自己的 spec、计划和 ADR 在 `.spec-dev/`。** 默认无 frontmatter 的一页 spec 交付后冻结为历史参考，改代码无需回改；启用了漂移守卫（带 `spec_dev.covers` 且 `status: active`）的 spec 在行为变更时须在同一次改动里同步。
 - **提交信息**用 `类型(范围): 中文说明`，例如 `fix(quick-fix): …`。
 

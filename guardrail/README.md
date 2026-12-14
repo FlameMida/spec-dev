@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Stops documentation drift caused by "a successor skips the spec-dev workflow and changes code without syncing the spec". Layered defenses: tool-agnostic hard blocking + Claude/Codex tool-surface interception + soft reminders.
+Stops documentation drift caused by "a successor skips the spec-dev workflow and changes code without syncing the spec". Layered defenses: tool-agnostic hard blocking + Claude/Codex/Antigravity tool-surface interception + soft reminders.
 
 ## One-command install into a target repo
 
@@ -21,10 +21,11 @@ Installs into the current git repository by default; idempotent and safe to re-r
 | Edit-time interception · Claude | `.claude/settings.json` PreToolUse hook (exit code 2 blocks); passes once the spec is already synced in the working tree | Claude Code sessions | Switch tools to bypass |
 | Wrap-up notice · Claude | Stop runs `--worktree --warn-only` over the whole working tree, including shell writes; drift produces a `systemMessage` and exit 0 without blocking completion | Claude Code sessions | Advisory only |
 | Edit-time interception · Codex | `.codex/hooks.json` PreToolUse hook (exit code 2 blocks) | Codex sessions | Switch tools to bypass |
+| Edit-time interception · Antigravity | `.agents/hooks.json` PreToolUse hook (`--host antigravity`, exit 0 + JSON `decision: "deny"`; runs with `.agents/` as cwd using `node ../scripts/spec-dev/check-spec-drift.mjs --hook --host antigravity`) | Antigravity sessions (`write_file` / `edit_file` + legacy names; shell writes via `run_command` are caught by Git hooks & CI) | Switch tools or shell writes (`run_command` falls back to Git hooks / CI) |
 | Commit-time interception | Versioned `.githooks/pre-commit` (enabled via `core.hooksPath`; the package.json `prepare` script auto-configures it on install, so fresh clones carry the gate) | All local commits, any editing tool | `--no-verify` bypasses |
 | Push-time interception | Versioned `.githooks/pre-push` re-checks the whole range to be pushed, catching commits that slipped through `--no-verify` | All local pushes | `--no-verify` bypasses |
 | **Last line** | `.github/workflows/spec-dev-drift-guard.yml` | **All pushes/PRs, tool-agnostic** | Repository policy must require this check |
-| Session self-heal | SessionStart hook → `session-context.mjs`: injects workflow obligations + guard health self-check (when it finds e.g. `core.hooksPath` disabled, it asks the in-session agent to fix it on the spot) | Claude / Codex sessions | Advisory only |
+| Session self-heal | SessionStart hook → `session-context.mjs`: injects workflow obligations + guard health self-check (Antigravity uses `node ../scripts/spec-dev/session-context.mjs --host antigravity` from `.agents/hooks.json` and emits `injectSteps[].systemMessage`) | Claude / Codex / Antigravity sessions | Advisory only |
 | Soft reminder | Guard sections in `CLAUDE.md` / `AGENTS.md` | Each AI tool | Advisory only |
 
 `check-spec-drift.mjs` is the only validator. Its entry modes are (`--staged` / `--range` / `--push` / `--hook` / `--worktree`).
@@ -72,6 +73,7 @@ guardrail/
 └── templates/
     ├── claude-settings.json  # Claude hooks fragment (PreToolUse + Stop + SessionStart)
     ├── codex-hooks.json      # Codex hooks fragment
+    ├── antigravity-hooks.json # Antigravity .agents/hooks.json fragment (PreToolUse + SessionStart)
     ├── pre-commit            # versioned git hook (chains legacy .git/hooks)
     ├── pre-push              # versioned git hook (second gate)
     ├── github-workflow.yml   # CI

@@ -476,7 +476,7 @@
 - 消费：T03 与 T04 落地的 Antigravity 清单、hooks、安装器、诊断与校验器
 - 产出：全仓一致的 Antigravity 多宿主文档与回归断言
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   - 在 `scripts/tests/host-compat.test.mjs` 新增按文档职责拆分的断言（不要求七份文档重复抄写同一组路径）：
     - `skills/requirement-analysis/references/host-compat.md`：包含 `Antigravity`、`write_file` / `edit_file` / `read_file`、`ask_question`、`invoke_subagent`、`update_steps`（带降级说明）；
@@ -486,26 +486,26 @@
     - `AGENTS.md`：包含六处版本号、`--agy-validate` 与 `--require-agy` 强制模式说明；
     - 断言除 `host-compat.md` 外，全部非 vendored `skills/**` 不泄漏 Antigravity 专有工具名（现行与已退役名均覆盖：`invoke_subagent|define_subagent|ask_question|update_steps|write_file|edit_file|read_file|replace_file_content|multi_replace_file_content|write_to_file`）。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/host-compat.test.mjs`
   预期：新增的各职责文档断言均到达目标断言并失败（各文档尚未登记 Antigravity 条目、README 仍写五处版本）。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - 按文件清单同步更新上述 9 份文档，保持 `README.md` 与 `README.zh-CN.md` 结构及运行时依赖表行数完全对称、保留 `plugin-root.test.mjs` 与 `status-entry.test.mjs` 依赖的全部既有短语与结构。
   - 注意：`host-compat.md` 中写入 Antigravity 专有工具名，其余 skill 文档不写任何 Antigravity 专有工具名；不写裸路径脚本命令以免触犯 `plugin-root.test.mjs`。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/host-compat.test.mjs scripts/tests/plugin-root.test.mjs scripts/tests/status-entry.test.mjs && node scripts/check-plugin.mjs --agy-validate --require-agy && node scripts/validate-skills.mjs --size-only && node scripts/check-openai-sync.mjs`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "docs(antigravity): 同步 Antigravity 宿主映射、安装文档与双语 README"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`node --test scripts/tests/host-compat.test.mjs` 新增用例 `Antigravity 多宿主文档按职责同步登记` 在 `host-compat.md` 缺少 `Antigravity` 处失败。绿：同步更新 9 份文档后 23/23 通过，`--agy-validate --require-agy` 与三项静态校验全部通过。
 
 ---
 
