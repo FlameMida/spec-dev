@@ -1,0 +1,24 @@
+{
+  "spec-dev-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../scripts/spec-dev/check-spec-drift.mjs --hook --host antigravity",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ../scripts/spec-dev/session-context.mjs --host antigravity",
+        "timeout": 10
+      }
+    ]
+  }
+}

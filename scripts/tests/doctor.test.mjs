@@ -119,6 +119,15 @@ test("doctor 检查 codexDeclarative、修正 Grok 文案、扫描 .agents/.pi �
       path.join(fakePlugin, "hooks/hooks.json"),
       JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "true" }] }] } }),
     );
+    writeFileSync(
+      path.join(fakePlugin, "hooks.json"),
+      JSON.stringify({
+        "spec-dev-session": {
+          enabled: true,
+          SessionStart: [{ type: "command", command: "node ./guardrail/session-context.mjs --host antigravity", timeout: 10 }],
+        },
+      }),
+    );
     writeFileSync(path.join(fakePlugin, "guardrail/session-context.mjs"), 'console.log("decision: skip reason: test");\n');
     writeFileSync(path.join(fakePlugin, "skills/anysearch/SKILL.md"), "# anysearch\n");
     writeFileSync(
@@ -134,6 +143,7 @@ test("doctor 检查 codexDeclarative、修正 Grok 文案、扫描 .agents/.pi �
     const r = JSON.parse(out);
     assert.equal(r.hooks.declarative, "ok");
     assert.equal(r.hooks.codexDeclarative, "missing");
+    assert.equal(r.hooks.agyDeclarative, "ok");
     assert.doesNotMatch(r.hooks.hint, /Grok Build/);
     assert.equal(r.anysearch.duplicates.length, 2, `应同时检出 .agents 与 .pi 下的副本: ${JSON.stringify(r.anysearch.duplicates)}`);
     assert.equal(r.anysearch.lag, "lagging");
@@ -145,6 +155,130 @@ test("doctor 检查 codexDeclarative、修正 Grok 文案、扫描 .agents/.pi �
     // 缺少 --root 参数值时应报参数错误退出码 2
     const badRoot = runIn(fakeProject, { DOCTOR_HOME: fakeHome }, ["--root"]);
     assert.equal(badRoot.code, 2, "missing --root value must exit with code 2");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Scenario: doctor 报告 Antigravity 平台、hooks 声明与副本", () => {
+  // 真实仓库：agyDeclarative 为 ok
+  const realReport = JSON.parse(runIn(repoRoot).out);
+  assert.equal(realReport.hooks.agyDeclarative, "ok");
+
+  const dir = mkdtempSync(path.join(tmpdir(), "doctor-agy-"));
+  const fakePlugin = path.join(dir, "plugin");
+  const fakeProject = path.join(dir, "project");
+  const emptyHome = path.join(dir, "home-empty");
+  const cliHome = path.join(dir, "home-cli");
+  const pluginsHome = path.join(dir, "home-plugins");
+
+  const validRootHooks = {
+    "spec-dev-session": {
+      enabled: true,
+      SessionStart: [{ type: "command", command: "node ./guardrail/session-context.mjs --host antigravity", timeout: 10 }],
+    },
+  };
+
+  try {
+    mkdirSync(path.join(fakePlugin, "hooks"), { recursive: true });
+    mkdirSync(path.join(fakePlugin, "guardrail"), { recursive: true });
+    mkdirSync(path.join(fakePlugin, "scripts"), { recursive: true });
+    mkdirSync(path.join(fakePlugin, "skills/anysearch"), { recursive: true });
+    mkdirSync(fakeProject, { recursive: true });
+    mkdirSync(emptyHome, { recursive: true });
+    mkdirSync(path.join(cliHome, ".gemini/antigravity-cli"), { recursive: true });
+    mkdirSync(path.join(pluginsHome, ".gemini/config/plugins"), { recursive: true });
+    mkdirSync(path.join(pluginsHome, ".gemini/config/skills/anysearch"), { recursive: true });
+    mkdirSync(path.join(pluginsHome, ".gemini/antigravity-cli/skills/anysearch-copy"), { recursive: true });
+
+    writeFileSync(
+      path.join(fakePlugin, "hooks/hooks.json"),
+      JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "true" }] }] } }),
+    );
+    writeFileSync(
+      path.join(fakePlugin, "hooks/codex-hooks.json"),
+      JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "true" }] }] } }),
+    );
+    writeFileSync(path.join(fakePlugin, "hooks.json"), JSON.stringify(validRootHooks));
+    writeFileSync(path.join(fakePlugin, "guardrail/session-context.mjs"), 'console.log("decision: skip reason: test");\n');
+    writeFileSync(path.join(fakePlugin, "skills/anysearch/SKILL.md"), "# anysearch\n");
+    writeFileSync(path.join(fakePlugin, "scripts/update-vendored-skill.mjs"), "process.exit(0);\n");
+
+    // 1. 平台检测正反两态 + 健康基线退出码 0
+    const baseEmpty = runIn(fakeProject, { DOCTOR_HOME: emptyHome }, ["--root", fakePlugin]);
+    assert.equal(baseEmpty.code, 0, `healthy baseline must exit 0, got:\n${baseEmpty.out}`);
+    const rEmpty = JSON.parse(baseEmpty.out);
+    assert.equal(rEmpty.platform.antigravity, false);
+    assert.equal(rEmpty.hooks.agyDeclarative, "ok");
+
+    const cliRes = runIn(fakeProject, { DOCTOR_HOME: cliHome }, ["--root", fakePlugin]);
+    assert.equal(cliRes.code, 0, cliRes.out);
+    assert.equal(JSON.parse(cliRes.out).platform.antigravity, true);
+
+    const pluginsRes = runIn(fakeProject, { DOCTOR_HOME: pluginsHome }, ["--root", fakePlugin]);
+    assert.equal(pluginsRes.code, 0, pluginsRes.out);
+    const rPlugins = JSON.parse(pluginsRes.out);
+    assert.equal(rPlugins.platform.antigravity, true);
+    assert.ok(
+      rPlugins.anysearch.duplicates.some((p) => p.includes(path.join(".gemini", "config", "skills", "anysearch"))),
+      `expected .gemini/config/skills/anysearch in duplicates: ${JSON.stringify(rPlugins.anysearch.duplicates)}`,
+    );
+    assert.ok(
+      rPlugins.anysearch.duplicates.some((p) => p.includes(path.join(".gemini", "antigravity-cli", "skills", "anysearch-copy"))),
+      `expected .gemini/antigravity-cli/skills/anysearch-copy in duplicates: ${JSON.stringify(rPlugins.anysearch.duplicates)}`,
+    );
+
+    // 2. 独立健康基线变异测试（与 check-plugin 同口径）
+    const hooksPath = path.join(fakePlugin, "hooks.json");
+    const scriptPath = path.join(fakePlugin, "guardrail/session-context.mjs");
+
+    // 2a. 删除根级 hooks.json -> missing, exit 1
+    rmSync(hooksPath);
+    let mut = runIn(fakeProject, { DOCTOR_HOME: emptyHome }, ["--root", fakePlugin]);
+    assert.equal(mut.code, 1);
+    assert.equal(JSON.parse(mut.out).hooks.agyDeclarative, "missing");
+
+    // 2b. 错误组名 -> invalid, exit 1
+    writeFileSync(hooksPath, JSON.stringify({ "other-hook": validRootHooks["spec-dev-session"] }));
+    mut = runIn(fakeProject, { DOCTOR_HOME: emptyHome }, ["--root", fakePlugin]);
+    assert.equal(mut.code, 1);
+    assert.equal(JSON.parse(mut.out).hooks.agyDeclarative, "invalid");
+
+    // 2c. enabled: false -> invalid, exit 1
+    writeFileSync(
+      hooksPath,
+      JSON.stringify({ "spec-dev-session": { ...validRootHooks["spec-dev-session"], enabled: false } }),
+    );
+    mut = runIn(fakeProject, { DOCTOR_HOME: emptyHome }, ["--root", fakePlugin]);
+    assert.equal(mut.code, 1);
+    assert.equal(JSON.parse(mut.out).hooks.agyDeclarative, "invalid");
+
+    // 2d. 缺少 --host antigravity -> invalid, exit 1
+    writeFileSync(
+      hooksPath,
+      JSON.stringify({
+        "spec-dev-session": {
+          enabled: true,
+          SessionStart: [{ type: "command", command: "node ./guardrail/session-context.mjs" }],
+        },
+      }),
+    );
+    mut = runIn(fakeProject, { DOCTOR_HOME: emptyHome }, ["--root", fakePlugin]);
+    assert.equal(mut.code, 1);
+    assert.equal(JSON.parse(mut.out).hooks.agyDeclarative, "invalid");
+
+    // 2e. 恢复合法 hooks.json 但删去 guardrail/session-context.mjs -> invalid, exit 1
+    writeFileSync(hooksPath, JSON.stringify(validRootHooks));
+    rmSync(scriptPath);
+    mut = runIn(fakeProject, { DOCTOR_HOME: emptyHome }, ["--root", fakePlugin]);
+    assert.equal(mut.code, 1);
+    assert.equal(JSON.parse(mut.out).hooks.agyDeclarative, "invalid");
+
+    // 2f. 恢复脚本 -> ok, exit 0
+    writeFileSync(scriptPath, 'console.log("decision: skip reason: test");\n');
+    const restored = runIn(fakeProject, { DOCTOR_HOME: emptyHome }, ["--root", fakePlugin]);
+    assert.equal(restored.code, 0, restored.out);
+    assert.equal(JSON.parse(restored.out).hooks.agyDeclarative, "ok");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

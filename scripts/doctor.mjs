@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { inspectAntigravityHooksManifest } from "./lib/agy-hooks-manifest.mjs";
 
 const argv = process.argv.slice(2);
 const rootIdx = argv.indexOf("--root");
@@ -32,6 +33,9 @@ const sh = (cmd, args, opts = {}) => {
 report.platform = {
   claudeCode: existsSync(path.join(HOME, ".claude")),
   codex: existsSync(path.join(HOME, ".codex")),
+  antigravity: [".gemini/antigravity-cli", ".gemini/antigravity", ".gemini/antigravity-ide", ".gemini/config/plugins"].some((rel) =>
+    existsSync(path.join(HOME, rel)),
+  ),
   grok: existsSync(path.join(HOME, ".grok")),
   pi: existsSync(path.join(HOME, ".pi")),
 };
@@ -83,25 +87,35 @@ const inspectHooksManifest = (relPath) => {
 };
 const declarative = inspectHooksManifest("hooks/hooks.json");
 const codexDeclarative = inspectHooksManifest("hooks/codex-hooks.json");
+const agyDeclarative = inspectAntigravityHooksManifest(pluginRoot).status;
 const explain = spawnSync("node", [path.join(pluginRoot, "guardrail/session-context.mjs"), "--explain"], {
   cwd,
   encoding: "utf8",
 });
-const hooksOk = declarative === "ok" && codexDeclarative === "ok";
+const hooksOk = declarative === "ok" && codexDeclarative === "ok" && agyDeclarative === "ok";
 report.hooks = {
   declarative,
   codexDeclarative,
+  agyDeclarative,
   injectionReplay: ((explain.stdout || "") + (explain.stderr || "")).trim() || "（--explain 未实现或无输出 / no output）",
   hint: hooksOk
     ? ""
-    : "插件级 hooks/hooks.json 或 hooks/codex-hooks.json 缺失或 SessionStart 声明为空：Claude Code / Codex 不会自动注入会话上下文——重装插件恢复；git 闸门不受影响（guardrail/install.mjs 独立提供）。/ Plugin-level SessionStart hook missing or empty for Claude Code or Codex; reinstall the plugin. The git gate is unaffected (provided by guardrail/install.mjs).",
+    : "插件级 hooks/hooks.json、hooks/codex-hooks.json 或根级 hooks.json 缺失、无效或 SessionStart 声明为空：Claude Code / Codex / Antigravity 不会自动注入会话上下文——重装插件恢复；git 闸门不受影响（guardrail/install.mjs 独立提供）。/ Plugin-level SessionStart hook missing, invalid, or empty for Claude Code, Codex, or Antigravity; reinstall the plugin. The git gate is unaffected (provided by guardrail/install.mjs).",
 };
 if (!hooksOk) needsFix = true;
 
 // 5. anysearch：内嵌可用性 / 独立副本歧义 / 版本滞后
 const embedded = path.join(pluginRoot, "skills/anysearch");
 const duplicates = [];
-for (const base of [".claude/skills", ".codex/skills", ".agents/skills", ".pi/agent/skills"]) {
+for (const base of [
+  ".claude/skills",
+  ".codex/skills",
+  ".agents/skills",
+  ".pi/agent/skills",
+  ".gemini/config/skills",
+  ".gemini/antigravity-cli/skills",
+  ".gemini/skills",
+]) {
   const p = path.join(HOME, base);
   if (!existsSync(p)) continue;
   try {

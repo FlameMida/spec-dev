@@ -272,7 +272,7 @@
   - `guardrail/templates/antigravity-hooks.json`（`spec-dev-guard` 命名组：按 `.agents/hooks.json` 执行目录为 `<repo>/.agents/` 的官方语义，命令写作 `node ../scripts/spec-dev/{check-spec-drift,session-context}.mjs ... --host antigravity`）
   - `doctor.mjs --json` 报告扩展：`report.platform.antigravity`（boolean）、`report.hooks.agyDeclarative`（`"ok" | "declared-empty" | "invalid" | "missing"`）
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   1. `scripts/tests/agy-hook-protocol.test.mjs`：
      - `Scenario: 重装 .agents/hooks.json 幂等且保留用户自定义 hook 组`：目标仓库预置 `.agents/hooks.json` 含用户自定义组 `my-lint`（保存原始深拷贝 `expectedMyLint`），先运行首次安装 `guardrail/install.mjs --repo <dir> --no-git-hook --no-ci` 并**先断言首次安装默认启用与结构合法**（在修改 `enabled: false` 之前！）：
@@ -293,7 +293,7 @@
        - **独立健康基线变异测试（与 `check-plugin` 同口径）**：新建独立的隔离插件根夹具（补齐合法 `hooks/hooks.json`、`hooks/codex-hooks.json`、根级 `hooks.json` 与 `guardrail/session-context.mjs`，配合非 Git 的 `fakeProject` 与 stub 脚本），先断言基线退出码 `0` 且 `r.hooks.agyDeclarative === "ok"`；随后逐项变异均断言退出码 `1` 且 `agyDeclarative` 符合预期：删除根级 `hooks.json`（`"missing"`）、改用错误组名 `other-hook`（`"invalid"`）、设置 `spec-dev-session.enabled: false`（`"invalid"`）、命令缺少 `--host antigravity`（`"invalid"`）、删去 `guardrail/session-context.mjs`（`"invalid"`）；恢复合法配置与脚本后断言退出码恢复 `0` 且 `r.hooks.agyDeclarative === "ok"`；
        - 在 `DOCTOR_HOME` 下预置 `~/.gemini/config/skills/anysearch` 与 `~/.gemini/antigravity-cli/skills/anysearch-copy`，断言均被 `r.anysearch.duplicates` 检出。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/agy-hook-protocol.test.mjs scripts/tests/doctor.test.mjs`
   预期（逐 Scenario）：
@@ -301,23 +301,23 @@
   - 独立 `.agents/hooks.json` 健康自检测试：`session-context.mjs --explain` 返回 `decision: inject` 但无 `1 health issue`，断言失败；
   - `Scenario: doctor 报告 Antigravity 平台、hooks 声明与副本`：`report.platform.antigravity` 与 `report.hooks.agyDeclarative` 均为 `undefined`，`~/.gemini/` 副本未检出。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - 创建 `guardrail/templates/antigravity-hooks.json`（命名组 `spec-dev-guard`，显式 `"enabled": true`，`PreToolUse` matcher 为 `write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content`，命令为 `node ../scripts/spec-dev/check-spec-drift.mjs --hook --host antigravity`；`SessionStart` 扁平数组命令为 `node ../scripts/spec-dev/session-context.mjs --host antigravity`——基于 `.agents/` 执行目录相对解析到 `<repo>/scripts/spec-dev/`）。
   - 在 `guardrail/install.mjs` 新增 `mergeAntigravityHooks(file, tplGroups)`：读取既有 JSON（容错空文件），保留所有其他命名组，仅更新模板声明的 `spec-dev-guard`（若既有 `cur[groupName]?.enabled === false` 则保留用户关闭开关），写入 `.agents/hooks.json` 并输出安装摘要。
   - 在 `guardrail/session-context.mjs` 将 `.agents/hooks.json` 加入 `referencesGuard` 列表。
   - 更新 `scripts/doctor.mjs`：`report.platform.antigravity = [".gemini/antigravity-cli", ".gemini/antigravity", ".gemini/antigravity-ide", ".gemini/config/plugins"].some((rel) => existsSync(path.join(HOME, rel)))`；复用 `scripts/lib/agy-hooks-manifest.mjs` 的 `inspectAntigravityHooksManifest(pluginRoot).status` 写入 `report.hooks.agyDeclarative`（与 `check-plugin.mjs` 完全同口径；非 `"ok"` 置 `needsFix = true`，更新 `hooks.hint` 提及 Antigravity）；`duplicates` 扫描列表增补 `.gemini/config/skills`、`.gemini/antigravity-cli/skills`、`.gemini/skills`。同步更新 `commands/doctor.md`。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/agy-hook-protocol.test.mjs scripts/tests/guard-install.test.mjs scripts/tests/doctor.test.mjs scripts/tests/session-explain.test.mjs scripts/tests/plugin-root.test.mjs && node scripts/check-plugin.mjs && node scripts/validate-skills.mjs --size-only && node scripts/check-openai-sync.mjs`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "feat(guardrail): 守卫安装器支持 .agents/hooks.json 并扩展 doctor Antigravity 诊断"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`node --test scripts/tests/agy-hook-protocol.test.mjs scripts/tests/doctor.test.mjs` 4 项新增/更新用例到达目标断言失败（`.agents/hooks.json` 未写入 `spec-dev-guard`、健康自检未检出 `1 health issue`、`doctor` `agyDeclarative` 为 `undefined`）。绿：补齐实现后 48/48 全部通过，三项静态校验全部通过。
 
 ---
 

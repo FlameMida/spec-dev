@@ -578,3 +578,207 @@ test("Scenario: check-spec-drift 的 Antigravity 编辑拦截、多工作区归�
     assert.equal(bad.status, 2, `expected exit 2 for ${badArgs.join(" ")}, got ${bad.status}`);
   }
 });
+
+test("Scenario: 重装 .agents/hooks.json 幂等且保留用户自定义 hook 组", (t) => {
+  const outer = realpathSync(mkdtempSync(path.join(os.tmpdir(), "agy-install-")));
+  t.after(() => rmSync(outer, { recursive: true, force: true }));
+  const installScript = path.join(root, "guardrail/install.mjs");
+
+  const dir = createSpecRepo(outer, "target-repo", {
+    ".spec-dev/demo/spec/demo-design.md": "---\nspec_dev:\n  status: active\n  covers: [src/**]\n---\n# Demo\n",
+    "src/app.mjs": "export const value = 1;\n",
+    "packages/sub/index.mjs": "export const sub = 1;\n",
+  });
+  const dirOther = createSpecRepo(outer, "target-repo-other", {
+    ".spec-dev/other/spec/other-design.md": "---\nspec_dev:\n  status: active\n  covers: [src/**]\n---\n# Other\n",
+    "src/app.mjs": "export const other = 1;\n",
+  });
+
+  const hooksFile = path.join(dir, ".agents/hooks.json");
+  mkdirSync(path.dirname(hooksFile), { recursive: true });
+  const expectedMyLint = {
+    enabled: true,
+    PreToolUse: [
+      {
+        matcher: "write_file",
+        hooks: [{ type: "command", command: "echo custom-lint", timeout: 5 }],
+      },
+    ],
+  };
+  writeFileSync(hooksFile, JSON.stringify({ "my-lint": expectedMyLint }, null, 2) + "\n");
+
+  const runInstall = () => {
+    const res = spawnSync(process.execPath, [installScript, "--repo", dir, "--no-git-hook", "--no-ci"], {
+      cwd: outer,
+      env: baseEnv,
+      encoding: "utf8",
+    });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+  };
+
+  // 1. 首次安装：先断言默认启用与结构合法（在修改 enabled: false 之前）
+  runInstall();
+  const firstRaw = readFileSync(hooksFile, "utf8");
+  const firstConfig = JSON.parse(firstRaw);
+  assert.ok(firstConfig["spec-dev-guard"], "install.mjs 必须在 .agents/hooks.json 写入 spec-dev-guard 组");
+  assert.notEqual(firstConfig["spec-dev-guard"].enabled, false, "首次安装 spec-dev-guard 默认启用");
+  assert.equal(firstConfig["spec-dev-guard"].Stop, undefined, "不得安装阻断型 Stop hook");
+  assert.deepStrictEqual(firstConfig["my-lint"], expectedMyLint, "首次安装必须保留用户自定义组 my-lint");
+
+  const preGroups = firstConfig["spec-dev-guard"].PreToolUse;
+  assert.ok(Array.isArray(preGroups) && preGroups.length === 1, "PreToolUse 必须为合法分组结构");
+  assert.ok(typeof preGroups[0].matcher === "string" && Array.isArray(preGroups[0].hooks) && preGroups[0].hooks.length === 1);
+  const matcherRe = new RegExp(preGroups[0].matcher);
+  for (const name of ["write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content"]) {
+    assert.ok(matcherRe.test(name), `PreToolUse matcher must match ${name}`);
+  }
+  const preToolCmd = preGroups[0].hooks[0].command;
+  assert.equal(preToolCmd, "node ../scripts/spec-dev/check-spec-drift.mjs --hook --host antigravity");
+  assert.ok(!preToolCmd.includes("$("), "命令不得含 POSIX $() 子替换");
+
+  const sessionHandlers = firstConfig["spec-dev-guard"].SessionStart;
+  assert.ok(Array.isArray(sessionHandlers) && sessionHandlers.length === 1, "SessionStart 必须为扁平 handler 数组");
+  assert.equal(sessionHandlers[0].hooks, undefined, "SessionStart 必须为扁平数组而非嵌套组");
+  const sessionCmd = sessionHandlers[0].command;
+  assert.equal(sessionCmd, "node ../scripts/spec-dev/session-context.mjs --host antigravity");
+
+  // 2. 默认启用态重复安装：逐字节幂等
+  runInstall();
+  const secondRaw = readFileSync(hooksFile, "utf8");
+  const secondConfig = JSON.parse(secondRaw);
+  assert.notEqual(secondConfig["spec-dev-guard"].enabled, false);
+  assert.deepStrictEqual(secondConfig["my-lint"], expectedMyLint);
+  assert.equal(secondRaw, firstRaw, "默认启用态重复安装文件内容必须逐字节一致");
+
+  // 3. 禁用态连续重装两次：保留 enabled: false 与 my-lint，且两次逐字节一致
+  secondConfig["spec-dev-guard"].enabled = false;
+  writeFileSync(hooksFile, JSON.stringify(secondConfig, null, 2) + "\n");
+
+  runInstall();
+  const disabledRaw1 = readFileSync(hooksFile, "utf8");
+  const disabledConfig1 = JSON.parse(disabledRaw1);
+  assert.equal(disabledConfig1["spec-dev-guard"].enabled, false, "重装必须保留用户的 enabled: false");
+  assert.deepStrictEqual(disabledConfig1["my-lint"], expectedMyLint);
+
+  runInstall();
+  const disabledRaw2 = readFileSync(hooksFile, "utf8");
+  const disabledConfig2 = JSON.parse(disabledRaw2);
+  assert.equal(disabledConfig2["spec-dev-guard"].enabled, false, "第二次重装仍须保留 enabled: false");
+  assert.deepStrictEqual(disabledConfig2["my-lint"], expectedMyLint);
+  assert.equal(disabledRaw2, disabledRaw1, "禁用态连续两次重装文件内容必须逐字节一致");
+
+  // 4. 以真实执行目录 <dir>/.agents/ 实跑安装后的 PreToolUse 与 SessionStart 命令
+  const agentsDir = path.dirname(hooksFile);
+  const runHookCmd = (cmd, payload, extraEnv = {}) =>
+    spawnSync(cmd, {
+      shell: true,
+      cwd: agentsDir,
+      env: { ...baseEnv, ...extraEnv },
+      encoding: "utf8",
+      input: JSON.stringify(payload),
+    });
+
+  // 4a. cwd=<dir>, workspacePaths=[<dir>] 写 <dir>/src/app.mjs -> deny
+  const p1 = runHookCmd(preToolCmd, {
+    hookEventName: "PreToolUse",
+    cwd: dir,
+    workspacePaths: [dir],
+    toolCall: { id: "inst-1", name: "write_file", args: { Path: path.join(dir, "src/app.mjs"), Content: "x" } },
+  });
+  assert.equal(p1.status, 0, p1.stderr);
+  assert.equal(parseHookJson(p1.stdout, "installed PreToolUse root").decision, "deny");
+
+  // 4b. 子目录 cwd=<dir>/packages/sub, workspacePaths=[] 写 <dir>/src/app.mjs -> deny
+  const p2 = runHookCmd(preToolCmd, {
+    hookEventName: "PreToolUse",
+    cwd: path.join(dir, "packages/sub"),
+    workspacePaths: [],
+    toolCall: { id: "inst-2", name: "edit_file", args: { Path: path.join(dir, "src/app.mjs"), Target: "1", Replacement: "2" } },
+  });
+  assert.equal(p2.status, 0, p2.stderr);
+  assert.equal(parseHookJson(p2.stdout, "installed PreToolUse subdir").decision, "deny");
+
+  // 4c. 同一子目录写兄弟仓库 <dir-other>/src/app.mjs -> allow
+  const p3 = runHookCmd(preToolCmd, {
+    hookEventName: "PreToolUse",
+    cwd: path.join(dir, "packages/sub"),
+    workspacePaths: [],
+    toolCall: { id: "inst-3", name: "edit_file", args: { Path: path.join(dirOther, "src/app.mjs"), Target: "1", Replacement: "2" } },
+  });
+  assert.equal(p3.status, 0, p3.stderr);
+  assert.deepEqual(parseHookJson(p3.stdout, "installed PreToolUse sibling"), { decision: "allow" });
+
+  // 4d. SessionStart 实跑
+  const stateDir = path.join(outer, "install-session-state");
+  const s1 = runHookCmd(
+    sessionCmd,
+    { hookEventName: "SessionStart", conversationId: `inst-conv-${process.pid}-${Date.now()}`, cwd: dir, workspacePaths: [dir] },
+    { SPEC_DEV_SESSION_STATE_DIR: stateDir },
+  );
+  assert.equal(s1.status, 0, s1.stderr);
+  const s1Json = parseHookJson(s1.stdout, "installed SessionStart");
+  assert.ok(Array.isArray(s1Json.injectSteps) && s1Json.injectSteps.length === 1);
+  assert.match(s1Json.injectSteps[0].systemMessage.systemMessage, /1 spec\(s\): 1 active/);
+});
+
+test("独立 .agents/hooks.json 健康自检（防假阳性）", (t) => {
+  const outer = realpathSync(mkdtempSync(path.join(os.tmpdir(), "agy-health-")));
+  t.after(() => rmSync(outer, { recursive: true, force: true }));
+  const stateDir = path.join(outer, "health-state");
+
+  const repo = createSpecRepo(outer, "health-repo", {
+    ".spec-dev/demo/spec/demo-design.md": "---\nspec_dev:\n  status: active\n  covers: [src/**]\n---\n# Demo\n",
+  });
+  // 仅写入 .agents/hooks.json 引用 scripts/spec-dev/check-spec-drift.mjs，不安装脚本且不含其他宿主配置
+  const agentsHooks = path.join(repo, ".agents/hooks.json");
+  mkdirSync(path.dirname(agentsHooks), { recursive: true });
+  writeFileSync(
+    agentsHooks,
+    JSON.stringify({
+      "spec-dev-guard": {
+        enabled: true,
+        PreToolUse: [
+          {
+            matcher: "write_file|edit_file",
+            hooks: [{ type: "command", command: "node ../scripts/spec-dev/check-spec-drift.mjs --hook --host antigravity" }],
+          },
+        ],
+      },
+    }),
+  );
+
+  const explainBefore = spawnSync(process.execPath, [sessionScript, "--explain"], {
+    cwd: repo,
+    env: { ...baseEnv, SPEC_DEV_SESSION_STATE_DIR: stateDir },
+    encoding: "utf8",
+  });
+  assert.equal(explainBefore.status, 0, explainBefore.stderr);
+  assert.match(explainBefore.stdout, /decision: inject/);
+  assert.match(explainBefore.stdout, /1 health issue/);
+
+  const injectBefore = spawnSync(process.execPath, [sessionScript, "--host", "antigravity"], {
+    cwd: outer,
+    env: { ...baseEnv, SPEC_DEV_SESSION_STATE_DIR: stateDir },
+    encoding: "utf8",
+    input: JSON.stringify({
+      hookEventName: "SessionStart",
+      conversationId: `health-${process.pid}-${Date.now()}`,
+      cwd: repo,
+      workspacePaths: [repo],
+    }),
+  });
+  assert.equal(injectBefore.status, 0, injectBefore.stderr);
+  const injectJson = parseHookJson(injectBefore.stdout, "health issue SessionStart");
+  assert.match(injectJson.injectSteps[0].systemMessage.systemMessage, /scripts\/spec-dev\/check-spec-drift\.mjs/);
+
+  // 移除 .agents/hooks.json 中的引用后健康告警消失
+  rmSync(agentsHooks);
+  const explainAfter = spawnSync(process.execPath, [sessionScript, "--explain"], {
+    cwd: repo,
+    env: { ...baseEnv, SPEC_DEV_SESSION_STATE_DIR: stateDir },
+    encoding: "utf8",
+  });
+  assert.equal(explainAfter.status, 0, explainAfter.stderr);
+  assert.match(explainAfter.stdout, /decision: inject/);
+  assert.doesNotMatch(explainAfter.stdout, /health issue/);
+});

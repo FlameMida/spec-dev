@@ -9,6 +9,7 @@
 //   scripts/spec-dev/migrate-to-spec-dev.mjs 历史产物迁移脚本（docs/ → .spec-dev/）
 //   .claude/settings.json                   合并漂移守卫与会话上下文 hooks（Claude Code）
 //   .codex/hooks.json                       合并漂移守卫与会话上下文 hooks（Codex）
+//   .agents/hooks.json                      合并漂移守卫与会话上下文 hooks（Antigravity）
 //   CLAUDE.md / AGENTS.md                    追加/更新守卫软提示段（标记块内幂等替换）
 //   .githooks/{pre-commit,pre-push}          版本化 git hooks + git config core.hooksPath（除非 --no-git-hook；
 //                                            已设 core.hooksPath 时写入既有目录，不改配置）
@@ -81,6 +82,13 @@ done.push(".claude/settings.json (hooks merged / hooks 已合并)");
 const codexTpl = readJson(path.join(TPL, "codex-hooks.json"));
 mergeJsonHooks(path.join(repo, ".codex", "hooks.json"), codexTpl.hooks, codexTpl.description);
 done.push(".codex/hooks.json (hooks merged / hooks 已合并)");
+
+// 3b) Antigravity .agents/hooks.json —— 幂等合并命名 hook 组（保留用户组与 enabled: false）
+mergeAntigravityHooks(
+  path.join(repo, ".agents", "hooks.json"),
+  readJson(path.join(TPL, "antigravity-hooks.json")),
+);
+done.push(".agents/hooks.json (hooks merged / hooks 已合并)");
 
 // 4) 软提示段
 if (mergeSnippet(path.join(repo, "CLAUDE.md"), readFileSync(path.join(TPL, "CLAUDE.md.snippet"), "utf8")))
@@ -193,6 +201,29 @@ function mergeJsonHooks(file, newHooks, description) {
       if (existing) existing.hooks.push(...fresh);
       else cur.hooks[event].push({ ...group, hooks: fresh });
     }
+  }
+  writeFileSync(file, JSON.stringify(cur, null, 2) + "\n");
+}
+
+// 幂等合并 Antigravity .agents/hooks.json：保留用户自定义命名组与用户显式 enabled: false 开关。
+function mergeAntigravityHooks(file, tplGroups) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  let cur = {};
+  if (existsSync(file)) {
+    const raw = readFileSync(file, "utf8").trim();
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        cur = parsed;
+      }
+    }
+  }
+  for (const [groupName, groupDef] of Object.entries(tplGroups)) {
+    const nextGroup = JSON.parse(JSON.stringify(groupDef));
+    if (cur[groupName] && typeof cur[groupName] === "object" && cur[groupName].enabled === false) {
+      nextGroup.enabled = false;
+    }
+    cur[groupName] = nextGroup;
   }
   writeFileSync(file, JSON.stringify(cur, null, 2) + "\n");
 }

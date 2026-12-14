@@ -254,7 +254,7 @@ try {
     );
   }
   const guardRel = "scripts/spec-dev/check-spec-drift.mjs";
-  const referencesGuard = [".githooks/pre-commit", ".githooks/pre-push", ".claude/settings.json", ".codex/hooks.json"]
+  const referencesGuard = [".githooks/pre-commit", ".githooks/pre-push", ".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json"]
     .some((f) => existsSync(path.join(root, f)) && readFileSync(path.join(root, f), "utf8").includes(guardRel));
   if (referencesGuard && !existsSync(path.join(root, guardRel))) {
     issues.push(
