@@ -344,7 +344,7 @@
   - `scripts/lib/agy-plugin-check.mjs`：`isStrictSubdir(parent, target, pathImpl = path) -> boolean`、`probeAgyCli({ agyCommand?, env?, timeoutMs? }) -> { available, version? }`、`assertAgyValidationReport(report, { expectedSkills, expectedHooks, format }) -> { skills, hooks, ignoredWarnings }`、`runAgyValidate(targetDir, { agyCommand?, env?, timeoutMs? }) -> object`、`installAndVerifyAgyPlugin(targetDir, { expectedVersion, expectedSkills, expectedHookGroups, forbidLeakedPaths?, isolatedHome?, isolatedStateDir?, agyCommand?, env?, timeoutMs? }) -> { installDir, skills, hooks }`、`runOfficialAgyValidateCheck({ repoRoot, requireAgy?, agyCommand?, buildDistributionFn?, env?, log?, cleanupFn? }) -> { skipped, summary? }`
   - CLI：`node scripts/check-plugin.mjs --agy-validate [--require-agy]`（源码仓运行，覆盖源码仓、`portable` 与 `git` 三形态，可与 `--codex-validate` 顺序并用）
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   1. 为满足有效红（禁止 `ERR_MODULE_NOT_FOUND` 或缺失导出 `SyntaxError`），先创建最小空桩 `scripts/lib/agy-plugin-check.mjs`（导出返回空占位对象或 `false` 的同名函数，含 `isStrictSubdir() { return false; }`）并在 `scripts/build-distribution.mjs` 添加最小空桩 `export function resolveWindowsNpm() { return null; }` 与 `export function resolveWindowsTar() { return null; }`，再新建 `scripts/tests/agy-plugin-check.test.mjs`（封装跨平台 `withEnvPath(baseEnv, newPath)` 清理所有 `/^path$/i` 键并在 Windows 保留 `SystemRoot`/大小写无关 `ComSpec`；**将下列各分支拆为独立 `test(...)` 用例**，防止首个断言或异常截断后续验证）：
      - 单元测试 `assertAgyValidationReport`：
@@ -390,7 +390,7 @@
      - 更新 `explicit release` 断言预期 `check-plugin` 参数为 `['--codex-validate', '--agy-validate']`；
      - 在校验桩新增独立 `FAIL_AGY` 触发条件（仅当 `process.env.FAIL_AGY === '1' && process.argv.includes('--agy-validate')` 时退出 `1`），新增 `--agy-validate` 单独失败（`--codex-validate` 成功场景下）时发版完整回滚版本文件与提交的测试（旧版未传 `--agy-validate` 时必失败）。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/agy-plugin-check.test.mjs scripts/tests/distribution.test.mjs scripts/tests/release-hooks.test.mjs`
   预期（逐 Scenario，无 `ERR_MODULE_NOT_FOUND`、缺失导出 `SyntaxError` 或空桩 `TypeError`）：
@@ -400,7 +400,7 @@
   - `Scenario: 发布流水线权限收敛、提交绑定...`：`test.yml`/`distribution.yml` 缺矩阵、`prepare` `push` SHA 绑定、`validate-codex` 只读拆分、双点远端 tag 复核、凭据收敛、独立 step 与 Windows 安装路径，断言失败；
   - `release-hooks.test.mjs`：`release.mjs` 仅传 `['--codex-validate']`，未传 `--agy-validate`，导致参数断言与 `FAIL_AGY` 独立回滚用例均有效红。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - 更新 `scripts/build-distribution.mjs`：
     - 扩展接口为 `buildDistribution(output, { format = "portable", env = process.env, tempDir = os.tmpdir(), spawnImpl = spawnSync } = {})`，内部临时打包目录经 `mkdtempSync(path.join(tempDir, "spec-dev-pack-"))` 创建，子进程统一经 `spawnImpl` 调用且环境变量从传入的 `env` 剥离 `GIT_*` 后构造（不再硬编码读取 `process.env`）；
@@ -444,16 +444,16 @@
       - 在 `actions/upload-artifact@v4` 之后、紧邻 `Publish GitHub Release` 之前新增独立 step `Verify remote tag before publishing GitHub Release` 执行同一远端 tag 复核（同样步骤级 `GITHUB_TOKEN` 与 `EXPECTED_SHA`）；
       - 保留原样 `Publish GitHub Release`（已有步骤级 `GH_TOKEN: ${{ github.token }}`）。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/agy-plugin-check.test.mjs scripts/tests/distribution.test.mjs scripts/tests/release-hooks.test.mjs scripts/tests/release-publish.test.mjs && node scripts/check-plugin.mjs --agy-validate --require-agy && node scripts/validate-skills.mjs --size-only && node scripts/check-openai-sync.mjs`
   预期：全部通过，本机 `agy` 对源码仓、`portable` 与 `git` 三种形态均实测通过原生校验、各自独立隔离安装、组件发现（13 skills、1 hook 组 `spec-dev-session`、0 logo note、0 非预期 warning）与安装后 `SessionStart` 实跑。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "feat(ci): 新增 --agy-validate 校验器与多系统跨版本 CI 矩阵"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`node --test scripts/tests/agy-plugin-check.test.mjs scripts/tests/distribution.test.mjs scripts/tests/release-hooks.test.mjs` 20 项新增/更新用例到达目标断言失败（空桩断言失败、Unknown option `--agy-validate`、工作流缺 `prepare` 与矩阵、`release.mjs` 未传 `--agy-validate`）。绿：补齐实现后 37/37 通过（1 项 Windows 专属跳过）、真实 `agy 1.5.30` 三形态 `--agy-validate --require-agy` 全链路通过，三项静态校验全部通过。
 
 ---
 

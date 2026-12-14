@@ -14,16 +14,81 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - macos-15
+          - macos-26
+          - windows-2022
+          - windows-2025
+    runs-on: ${{ matrix.os }}
     steps:
+      - name: Configure LF checkout on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Static checks
+      # Official install.sh / install.ps1 distribute the latest SHA512-verified agy CLI
+      # (no upstream version-pin flag). We log `agy --version` for auditability.
+      - name: Install Antigravity CLI (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
         run: |
-          node scripts/check-plugin.mjs
-          node scripts/validate-skills.mjs --size-only
-          node scripts/check-openai-sync.mjs
-      - name: Tests
+          set -euo pipefail
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install Antigravity CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          irm https://antigravity.google/cli/install.ps1 | iex
+          Join-Path $env:LOCALAPPDATA "agy\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Verify agy CLI (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: command -v agy && agy --version
+      - name: Verify agy CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-Command agy
+          agy --version
+      - name: Validate Antigravity plugin
+        run: node scripts/check-plugin.mjs --agy-validate --require-agy
+      - name: Validate skill sizes
+        run: node scripts/validate-skills.mjs --size-only
+      - name: Check openai.yaml sync
+        run: node scripts/check-openai-sync.mjs
+      - name: Run full test suite (Unix)
+        if: runner.os != 'Windows'
         run: npm test
+      - name: Run cross-platform test suite (Windows)
+        if: runner.os == 'Windows'
+        run: >-
+          node --test
+          scripts/tests/agy-hook-protocol.test.mjs
+          scripts/tests/agy-plugin-check.test.mjs
+          scripts/tests/manifests.test.mjs
+          scripts/tests/validate-keywords.test.mjs
+          scripts/tests/codex-hook-check.test.mjs
+          scripts/tests/host-compat.test.mjs
+          scripts/tests/search-clause.test.mjs
+          scripts/tests/workflow-simplify.test.mjs
+          scripts/tests/workflow-consistency.test.mjs
+          scripts/tests/ui-prototype-fidelity.test.mjs
+          scripts/tests/acceptance-env.test.mjs
+          scripts/tests/status-entry.test.mjs
+          scripts/tests/status-parse.test.mjs
+          scripts/tests/status-plan.test.mjs
+          scripts/tests/numbering-docs.test.mjs
+          scripts/tests/policy-documents.test.mjs

@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDistribution } from "./build-distribution.mjs";
 import { inspectAntigravityHooksManifest } from "./lib/agy-hooks-manifest.mjs";
+import { runOfficialAgyValidateCheck } from "./lib/agy-plugin-check.mjs";
 import { inspectCodexHooks, assertCodexHooks } from "./lib/codex-hook-check.mjs";
 import { validateFileAgainstSchema } from "./validate-output.mjs";
 
@@ -17,6 +18,8 @@ const CODEX_TIMEOUT_MS = 120_000;
 const ignoredNames = new Set([".DS_Store", ".git", ".idea", ".pi", ".spec-dev", ".worktrees", "node_modules"]);
 const argv = process.argv.slice(2);
 let codexValidate = false;
+let agyValidate = false;
+let requireAgy = false;
 let repoRoot = defaultRoot;
 
 for (let i = 0; i < argv.length; i++) {
@@ -26,6 +29,10 @@ for (let i = 0; i < argv.length; i++) {
     process.exit(0);
   } else if (arg === "--codex-validate") {
     codexValidate = true;
+  } else if (arg === "--agy-validate") {
+    agyValidate = true;
+  } else if (arg === "--require-agy") {
+    requireAgy = true;
   } else if (arg === "--root") {
     if (!argv[i + 1] || argv[i + 1].startsWith("--")) {
       console.error("Missing value for --root");
@@ -40,8 +47,20 @@ for (let i = 0; i < argv.length; i++) {
   }
 }
 
+if (requireAgy && !agyValidate) {
+  console.error("--require-agy requires --agy-validate");
+  printUsage();
+  process.exit(2);
+}
+
 if (codexValidate && repoRoot !== defaultRoot) {
   console.error("--codex-validate cannot be combined with a non-default --root");
+  printUsage();
+  process.exit(2);
+}
+
+if (agyValidate && repoRoot !== defaultRoot) {
+  console.error("--agy-validate cannot be combined with a non-default --root");
   printUsage();
   process.exit(2);
 }
@@ -58,20 +77,25 @@ try {
   if (codexValidate) {
     await runOfficialCodexInstallCheck();
   }
+  if (agyValidate) {
+    runOfficialAgyValidateCheck({ repoRoot, requireAgy });
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
 }
 
 function printUsage() {
-  console.log(`Usage: node scripts/check-plugin.mjs [--root <dir>] [--codex-validate]
+  console.log(`Usage: node scripts/check-plugin.mjs [--root <dir>] [--codex-validate] [--agy-validate [--require-agy]]
 
 Verifies that the six plugin manifests share the same version and that the
 plugin package contains no symlinks.
 
 Options:
   --root <dir>       Validate the specified plugin root instead of this repository.
-  --codex-validate   Install the Git distribution in isolated Codex state, then verify hooks/list and plugin/read without trusting or running hooks.`);
+  --codex-validate   Install the Git distribution in isolated Codex state, then verify hooks/list and plugin/read without trusting or running hooks.
+  --agy-validate     Validate and install source, portable, and git plugin distributions in isolated Antigravity state (soft-skips if agy CLI is missing).
+  --require-agy      Fail instead of soft-skipping when agy CLI is not found (requires --agy-validate; mandatory in CI).`);
 }
 
 // 六份清单各自面向 Claude marketplace、Claude 插件、Codex 插件、Antigravity 插件、Agent Plugins 1.0.0 与 Pi 分发，版本号必须一致

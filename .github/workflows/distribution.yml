@@ -11,39 +11,218 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: plugin-distribution
   cancel-in-progress: false
 
 jobs:
-  distribute:
-    runs-on: ubuntu-latest
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      sha: ${{ steps.resolve.outputs.sha }}
     env:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - name: Validate release tag format
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag format: $RELEASE_TAG" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', inputs.tag) }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Verify release tag and resolve immutable commit SHA
+        id: resolve
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag format: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const version = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+            if (process.env.RELEASE_TAG !== `v${version}`) {
+              throw new Error(`Release tag ${process.env.RELEASE_TAG} does not match package.json version v${version}`);
+            }
+          '
+          git_remote_query() {
+            if [ -n "${GITHUB_TOKEN:-}" ]; then
+              local auth
+              auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')
+              GIT_CONFIG_COUNT=1 \
+              GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+              git "$@"
+            else
+              git "$@"
+            fi
+          }
+          refs=$(git_remote_query ls-remote --tags origin "refs/tags/${RELEASE_TAG}" "refs/tags/${RELEASE_TAG}^{}")
+          peeled=$(printf '%s\n' "$refs" | awk -v t="refs/tags/${RELEASE_TAG}^{}" '$2 == t { print $1; exit }')
+          direct=$(printf '%s\n' "$refs" | awk -v t="refs/tags/${RELEASE_TAG}" '$2 == t { print $1; exit }')
+          remote_tag_sha="${peeled:-$direct}"
+          if [ -z "$remote_tag_sha" ]; then
+            echo "Remote tag ${RELEASE_TAG} not found on origin" >&2
+            exit 1
+          fi
+          head_sha=$(git rev-parse HEAD)
+          if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+            if [ -z "${GITHUB_SHA:-}" ] || [ "$head_sha" != "$GITHUB_SHA" ] || [ "$remote_tag_sha" != "$GITHUB_SHA" ]; then
+              echo "SHA mismatch on push: remote tag=${remote_tag_sha}, HEAD=${head_sha}, GITHUB_SHA=${GITHUB_SHA:-}" >&2
+              exit 1
+            fi
+          else
+            if [ "$remote_tag_sha" != "$head_sha" ]; then
+              echo "SHA mismatch on workflow_dispatch: remote tag=${remote_tag_sha}, HEAD=${head_sha}" >&2
+              exit 1
+            fi
+          fi
+          {
+            echo "tag=${RELEASE_TAG}"
+            echo "sha=${remote_tag_sha}"
+          } >> "$GITHUB_OUTPUT"
+
+  validate-codex:
+    runs-on: ubuntu-24.04
+    needs: [prepare]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - name: Verify checked out commit SHA
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$EXPECTED_SHA" ] || [ "$(git rev-parse HEAD)" != "$EXPECTED_SHA" ]; then
+            echo "Checked out SHA mismatch: expected ${EXPECTED_SHA:-<empty>}, got $(git rev-parse HEAD)" >&2
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
       - name: Install Codex for hook discovery validation
         run: npm install --global @openai/codex@0.164.0
+      - name: Validate Codex plugin discovery
+        run: node scripts/check-plugin.mjs --codex-validate
+      - name: Run release and distribution tests
+        run: node --test scripts/tests/distribution.test.mjs scripts/tests/codex-hook-check.test.mjs scripts/tests/hook-protocol.test.mjs scripts/tests/release-hooks.test.mjs scripts/tests/release-publish.test.mjs
+
+  validate-matrix:
+    needs: [prepare]
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - macos-15
+          - macos-26
+          - windows-2022
+          - windows-2025
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Configure LF checkout on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - name: Verify checked out commit SHA
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$EXPECTED_SHA" ] || [ "$(git rev-parse HEAD)" != "$EXPECTED_SHA" ]; then
+            echo "Checked out SHA mismatch: expected ${EXPECTED_SHA:-<empty>}, got $(git rev-parse HEAD)" >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      # Official install.sh / install.ps1 distribute the latest SHA512-verified agy CLI
+      # (no upstream version-pin flag). CI logs `agy --version` for auditability and
+      # isolates this read-only matrix from write permissions.
+      - name: Install Antigravity CLI (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install Antigravity CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          irm https://antigravity.google/cli/install.ps1 | iex
+          Join-Path $env:LOCALAPPDATA "agy\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Verify agy CLI (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: command -v agy && agy --version
+      - name: Verify agy CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-Command agy
+          agy --version
+      - name: Validate Antigravity plugin
+        run: node scripts/check-plugin.mjs --agy-validate --require-agy
+      - name: Validate skill sizes
+        run: node scripts/validate-skills.mjs --size-only
+      - name: Check openai.yaml sync
+        run: node scripts/check-openai-sync.mjs
+      - name: Run release validation tests
+        run: node --test scripts/tests/agy-hook-protocol.test.mjs scripts/tests/agy-plugin-check.test.mjs scripts/tests/manifests.test.mjs
+
+  distribute:
+    runs-on: ubuntu-24.04
+    needs: [prepare, validate-codex, validate-matrix]
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - name: Verify checked out commit SHA
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$EXPECTED_SHA" ] || [ "$(git rev-parse HEAD)" != "$EXPECTED_SHA" ]; then
+            echo "Checked out SHA mismatch: expected ${EXPECTED_SHA:-<empty>}, got $(git rev-parse HEAD)" >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - name: Set package directory
         run: echo "PACKAGE_DIR=$RUNNER_TEMP/spec-dev-package" >> "$GITHUB_ENV"
-      - name: Validate release and distribution rules
-        run: |
-          node --input-type=module -e '
-            import fs from "node:fs";
-            const version = JSON.parse(fs.readFileSync("package.json")).version;
-            if (!/^v\d+\.\d+\.\d+$/.test(process.env.RELEASE_TAG) || process.env.RELEASE_TAG !== `v${version}`) {
-              throw new Error("Release tag and package version must agree");
-            }
-          '
-          node scripts/check-plugin.mjs --codex-validate
-          node --test scripts/tests/distribution.test.mjs scripts/tests/codex-hook-check.test.mjs scripts/tests/hook-protocol.test.mjs scripts/tests/release-hooks.test.mjs scripts/tests/release-publish.test.mjs
       - name: Build filtered plugin and archives
         run: |
           node scripts/build-distribution.mjs --output "$PACKAGE_DIR"
@@ -51,18 +230,62 @@ jobs:
           tar -czf "$RUNNER_TEMP/spec-dev-$RELEASE_TAG.tar.gz" -C "$PACKAGE_DIR" .
           (cd "$PACKAGE_DIR" && zip -qr "$RUNNER_TEMP/spec-dev-$RELEASE_TAG.zip" .)
           (cd "$PACKAGE_DIR" && npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP")
+      - name: Verify remote tag before publishing dist
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPECTED_SHA:-}" ]; then
+            echo "EXPECTED_SHA is empty" >&2
+            exit 1
+          fi
+          git_remote_query() {
+            if [ -n "${GITHUB_TOKEN:-}" ]; then
+              local auth
+              auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')
+              GIT_CONFIG_COUNT=1 \
+              GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+              git "$@"
+            else
+              git "$@"
+            fi
+          }
+          refs=$(git_remote_query ls-remote --tags origin "refs/tags/${RELEASE_TAG}" "refs/tags/${RELEASE_TAG}^{}")
+          peeled=$(printf '%s\n' "$refs" | awk -v t="refs/tags/${RELEASE_TAG}^{}" '$2 == t { print $1; exit }')
+          direct=$(printf '%s\n' "$refs" | awk -v t="refs/tags/${RELEASE_TAG}" '$2 == t { print $1; exit }')
+          remote_tag_sha="${peeled:-$direct}"
+          if [ -z "$remote_tag_sha" ] || [ "$remote_tag_sha" != "$EXPECTED_SHA" ]; then
+            echo "Remote tag ${RELEASE_TAG} verification failed before dist publish: remote=${remote_tag_sha:-<missing>}, expected=${EXPECTED_SHA}" >&2
+            exit 1
+          fi
       - name: Publish filtered Git branch
         shell: bash
         env:
           PACKAGE_DIR: ${{ runner.temp }}/spec-dev-git-package
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          git_with_auth() {
+            if [ -n "${GITHUB_TOKEN:-}" ]; then
+              local auth
+              auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')
+              GIT_CONFIG_COUNT=1 \
+              GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+              git "$@"
+            else
+              git "$@"
+            fi
+          }
           source_sha=$(git rev-parse HEAD)
           git_dir=$(git rev-parse --absolute-git-dir)
           set --
           previous=""
-          if git ls-remote --exit-code --heads origin refs/heads/dist > "$RUNNER_TEMP/dist-ref"; then
-            git fetch --no-tags origin refs/heads/dist
+          if git_with_auth ls-remote --exit-code --heads origin refs/heads/dist > "$RUNNER_TEMP/dist-ref"; then
+            git_with_auth fetch --no-tags origin refs/heads/dist
             previous=$(git rev-parse FETCH_HEAD)
             set -- -p "$previous"
           else
@@ -86,7 +309,7 @@ jobs:
             '
           fi
           commit=$(printf 'build: distribute %s from %s\n' "$RELEASE_TAG" "$source_sha" | git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit-tree "$tree" "$@")
-          git push origin "$commit:refs/heads/dist"
+          git_with_auth push origin "$commit:refs/heads/dist"
       - uses: actions/upload-artifact@v4
         with:
           name: spec-dev-${{ env.RELEASE_TAG }}
@@ -95,6 +318,37 @@ jobs:
             ${{ runner.temp }}/spec-dev-${{ env.RELEASE_TAG }}.tar.gz
             ${{ runner.temp }}/spec-dev-${{ env.RELEASE_TAG }}.zip
             ${{ runner.temp }}/flamemida-spec-dev-*.tgz
+      - name: Verify remote tag before publishing GitHub Release
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPECTED_SHA:-}" ]; then
+            echo "EXPECTED_SHA is empty" >&2
+            exit 1
+          fi
+          git_remote_query() {
+            if [ -n "${GITHUB_TOKEN:-}" ]; then
+              local auth
+              auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')
+              GIT_CONFIG_COUNT=1 \
+              GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+              git "$@"
+            else
+              git "$@"
+            fi
+          }
+          refs=$(git_remote_query ls-remote --tags origin "refs/tags/${RELEASE_TAG}" "refs/tags/${RELEASE_TAG}^{}")
+          peeled=$(printf '%s\n' "$refs" | awk -v t="refs/tags/${RELEASE_TAG}^{}" '$2 == t { print $1; exit }')
+          direct=$(printf '%s\n' "$refs" | awk -v t="refs/tags/${RELEASE_TAG}" '$2 == t { print $1; exit }')
+          remote_tag_sha="${peeled:-$direct}"
+          if [ -z "$remote_tag_sha" ] || [ "$remote_tag_sha" != "$EXPECTED_SHA" ]; then
+            echo "Remote tag ${RELEASE_TAG} verification failed before GitHub Release publish: remote=${remote_tag_sha:-<missing>}, expected=${EXPECTED_SHA}" >&2
+            exit 1
+          fi
       - name: Publish GitHub Release
         shell: bash
         env:

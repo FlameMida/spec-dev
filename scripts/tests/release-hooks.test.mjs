@@ -35,6 +35,7 @@ function fixture(t) {
     put(`scripts/${name}.mjs`, `import { appendFileSync } from 'node:fs';
 appendFileSync('.git/validations', JSON.stringify({ name: '${name}', args: process.argv.slice(2) }) + '\\n');
 if (process.env.FAIL_PACKAGE === '1' && process.argv.includes('--codex-validate')) process.exit(1);
+if (process.env.FAIL_AGY === '1' && process.argv.includes('--agy-validate')) process.exit(1);
 `);
   }
   git('add', '.'); git('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'fixture');
@@ -96,7 +97,7 @@ test('explicit release validates the package and creates a separate release comm
   assert.equal(JSON.parse(readFileSync(path.join(f.dir, 'plugin.json'), 'utf8')).version, '1.0.1');
   assert.equal(JSON.parse(readFileSync(path.join(f.dir, '.antigravity-plugin/plugin.json'), 'utf8')).version, '1.0.1');
   assert.deepEqual(f.calls(), [
-    { name: 'check-plugin', args: ['--codex-validate'] }, { name: 'check-plugin', args: [] },
+    { name: 'check-plugin', args: ['--codex-validate', '--agy-validate'] }, { name: 'check-plugin', args: [] },
     { name: 'validate-skills', args: [] }, { name: 'check-openai-sync', args: [] },
   ]);
   assert.equal(f.git('status', '--porcelain'), '');
@@ -107,6 +108,16 @@ test('explicit release validates the package and creates a separate release comm
 test('failed release validation restores files without creating a commit or tag', t => {
   const f = fixture(t), head = f.git('rev-parse', 'HEAD'), before = f.snapshot();
   const result = f.run(process.execPath, ['scripts/release.mjs', 'patch'], { FAIL_PACKAGE: '1' });
+  assert.notEqual(result.status, 0);
+  assert.deepEqual(f.snapshot(), before);
+  assert.equal(f.git('rev-parse', 'HEAD'), head);
+  assert.equal(f.git('tag', '-l'), '');
+  assert.equal(f.git('status', '--porcelain'), '');
+});
+
+test('failed --agy-validate alone restores files without creating a commit or tag', t => {
+  const f = fixture(t), head = f.git('rev-parse', 'HEAD'), before = f.snapshot();
+  const result = f.run(process.execPath, ['scripts/release.mjs', 'patch'], { FAIL_AGY: '1' });
   assert.notEqual(result.status, 0);
   assert.deepEqual(f.snapshot(), before);
   assert.equal(f.git('rev-parse', 'HEAD'), head);

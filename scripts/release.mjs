@@ -89,9 +89,11 @@ function main() {
       changelog.slice(0, insertAt) + section + "\n" + changelog.slice(insertAt)
     );
 
-    const validation = spawnSync(process.execPath, [path.join(repoRoot, "scripts/check-plugin.mjs"), "--codex-validate"], {
-      cwd: repoRoot, stdio: "inherit",
-    });
+    const validation = spawnSync(
+      process.execPath,
+      [path.join(repoRoot, "scripts/check-plugin.mjs"), "--codex-validate", "--agy-validate"],
+      { cwd: repoRoot, stdio: "inherit" },
+    );
     if (validation.error) throw validation.error;
     if (validation.status !== 0) throw new Error("Release package validation failed / 发布包验证失败");
 
