@@ -64,13 +64,15 @@ test("Antigravity 清单具备 Marketplace 必需展示字段与本地 1:1 图�
   assert.ok(Array.isArray(agy.keywords) && agy.keywords.length > 0, "keywords 必填");
 
   const svg = readFileSync(logoPath, "utf8");
-  assert.match(svg, /<svg\b/i, "assets/logo.svg 必须包含 <svg 根元素");
-  const vb = svg.match(/\bviewBox\s*=\s*["']([^"']+)["']/i);
-  assert.ok(vb, "assets/logo.svg 必须声明 viewBox");
+  const svgTag = svg.match(/<svg\b[^>]*>/i);
+  assert.ok(svgTag, "assets/logo.svg 必须包含 <svg 根元素");
+  const vb = svgTag[0].match(/\bviewBox\s*=\s*["']([^"']+)["']/i);
+  assert.ok(vb, "assets/logo.svg 根 <svg> 标签必须声明 viewBox");
   const parts = vb[1].trim().split(/[\s,]+/).map(Number);
   assert.equal(parts.length, 4, `viewBox 应为 4 个数值，实际: ${vb[1]}`);
+  assert.ok(parts.every(Number.isFinite), `viewBox 四个坐标须全为合法数值，实际: ${vb[1]}`);
   const [, , width, height] = parts;
-  assert.ok(Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0, "viewBox 宽高须为正数");
+  assert.ok(width > 0 && height > 0, "viewBox 宽高须为正数");
   assert.equal(width, height, `logo SVG 须为 1:1 方形，实际 ${width}x${height}`);
   assert.ok(width >= 128, `logo SVG 边长须 >= 128，实际 ${width}`);
 });

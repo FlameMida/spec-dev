@@ -78,7 +78,7 @@ guardrail/
     ├── pre-push              # versioned git hook (second gate)
     ├── github-workflow.yml   # CI
     ├── CLAUDE.md.snippet     # Claude soft reminder
-    └── AGENTS.md.snippet     # Codex soft reminder
+    └── AGENTS.md.snippet     # Codex / Antigravity soft reminder
 ```
 
 ## Known limitations

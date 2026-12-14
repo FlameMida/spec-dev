@@ -54,10 +54,10 @@ codex plugin add spec-dev@spec-agent-skills
 **Antigravity（`agy`）**（在终端运行）
 
 ```bash
-agy plugin install https://github.com/FlameMida/spec-dev.git#dist
+agy plugin install https://github.com/FlameMida/spec-dev/tree/dist
 ```
 
-Antigravity 会把插件安装到 `~/.gemini/config/plugins/spec-dev/`，自动加载全部 13 个 skill 与根级 `hooks.json` 的 `SessionStart` 提醒。也可以直接通过已安装插件目录运行诊断与进度快照（如 `node "~/.gemini/config/plugins/spec-dev/scripts/doctor.mjs"` 或 `scripts/status.mjs`）。
+Antigravity 会把插件安装到 `~/.gemini/config/plugins/spec-dev/`，自动加载全部 13 个 skill 与根级 `hooks.json` 的 `SessionStart` 提醒。可直接通过已安装插件目录运行诊断与进度快照（如 `node "$HOME/.gemini/config/plugins/spec-dev/scripts/doctor.mjs"` 或 `scripts/status.mjs`）。
 
 **Pi 与 Grok Build**
 
@@ -210,7 +210,7 @@ node "/实际插件目录/guardrail/install.mjs" --repo "/你的项目绝对路�
 |---|---|---|---|---|
 | Claude Code | ✅ marketplace `skills[]` | ✅ 通用子代理 + skill 内 brief | ✅ 插件注入；可安装 guardrail | `.claude-plugin/` |
 | Codex | ✅ 目录自动发现 | ✅ 通用子代理 + skill 内 brief | ✅ codex-hooks；需要信任 | `.codex-plugin/` |
-| Antigravity（`agy`） | ✅ 目录自动发现 | ✅ `invoke_subagent` + skill 内 brief | ✅ 根级 `hooks.json`（`SessionStart`）；guardrail 安装 `.agents/hooks.json` | `.antigravity-plugin/` |
+| Antigravity（`agy`） | ✅ 目录自动发现 | ✅ 通用子代理 + skill 内 brief | ✅ 根级 `hooks.json`（`SessionStart`）；guardrail 安装 `.agents/hooks.json` | `.antigravity-plugin/` |
 | Grok Build | ✅ 兼容 Claude（官方声明） | ✅ 与 Claude Code 相同；以实际验收为准 | ⚠️ hook 支持有差异；SessionStart 不向模型注入上下文 | 复用 `.claude-plugin/` |
 | Pi | ✅ `package.json` `pi.skills` | ⚠️ 需要 `pi-subagents` 扩展；否则由主线程完成并注明 | ❌ 需要单独的 TS 扩展适配 | `package.json` |
 | Agent Plugins 1.0.0 | ✅ 根级 `plugin.json` + `skills/` | — 不在便携标准内 | — 不在便携标准内 | `plugin.json` |
@@ -300,7 +300,7 @@ npm test
 
 `package.json.files` 是共享分发清单。`.github/workflows/distribution.yml` 在 `v*` tag 后先运行全部只读前置门禁：`prepare`（绑定不可变提交 SHA）、`validate-codex`（Codex 安装与发版单测）以及 6 组合 `validate-matrix`（`ubuntu-22.04`、`ubuntu-24.04`、`macos-15`、`macos-26`、`windows-2022`、`windows-2025` 独立步骤执行 `--agy-validate --require-agy`、`validate-skills --size-only`、`check-openai-sync` 与发布校验单测）；全部通过后再由单独持写权限的 `distribute` job 单次构建并更新 `dist`、生成 ZIP / tar.gz / npm tgz 并在每次发布前复核远端 tag，最后创建 GitHub Release（说明取 CHANGELOG 中同版本的一节）。相同产物重复构建不产生提交，旧版本或同版本不同内容不能覆盖。
 
-`.github/workflows/test.yml` 在推送到 `main` 和 PR 时运行同样的 6 组合跨操作系统 × 跨版本矩阵：全平台均以独立步骤执行 `--agy-validate --require-agy`、`validate-skills --size-only` 与 `check-openai-sync`；Linux 与 macOS 运行全量 `npm test`，Windows 运行精选的跨平台单测集。给代理的仓库说明在根目录的 `AGENTS.md`（`CLAUDE.md` 只导入它）。Codex 与 Antigravity 都不把 `commands/` 作为原生命令目录加载（`agy plugin install` 会自动把 `commands/` 转为 skill）：`/triage` 的判断由各 skill 自己的入口判断承担，`doctor` / `status` 可通过插件提示或直接运行已安装插件目录下的 `scripts/doctor.mjs` 与 `scripts/status.mjs` 使用。
+`.github/workflows/test.yml` 在推送到 `main` 和 PR 时运行同样的 6 组合跨操作系统 × 跨版本矩阵：全平台均以独立步骤执行 `--agy-validate --require-agy`、`validate-skills --size-only` 与 `check-openai-sync`；Linux 与 macOS 运行全量 `npm test`，Windows 运行精选的跨平台单测集。给代理的仓库说明在根目录的 `AGENTS.md`（`CLAUDE.md` 只导入它）。Codex 与 Antigravity 都不原生加载 `commands/` 目录：`/triage` 的判断由各 skill 自己的入口判断承担，`doctor` / `status` 通过插件提示或直接运行已安装插件目录下的 `scripts/doctor.mjs` 与 `scripts/status.mjs` 使用。
 
 ### 成熟度分区与发布纪律
 
@@ -360,9 +360,9 @@ spec-dev/                            # 仓库根即插件根
 │   ├── anysearch/                   # 实时搜索与正文抽取 CLI
 │   └── wtf/                         # 大白话终端图解
 ├── scripts/
-│   ├── check-plugin.mjs             # 清单、目录与 Codex 安装校验
+│   ├── check-plugin.mjs             # 清单、schema、hooks.json、Codex 与 Antigravity 校验
 │   ├── validate-output.mjs          # 通用 JSON schema 校验
-│   ├── schemas/                     # vendored manifest schema
+│   ├── schemas/                     # vendored manifest schemas
 │   ├── validate-skills.mjs          # skill 结构与体积校验
 │   ├── check-openai-sync.mjs        # openai.yaml 同步检查
 │   ├── doctor.mjs                   # 健康诊断

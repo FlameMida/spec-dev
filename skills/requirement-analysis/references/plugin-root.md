@@ -14,7 +14,7 @@
 
 三级都失败时向用户报告"无法定位插件根"并停下，不得静默跳过，不改用相对路径。只装了 skills 的环境没有插件脚本，这些命令不可用，不影响 skill 流程。
 
-在 Antigravity 下，插件规范不直接把 `commands/` 作为原生插件命令目录；除 `agy plugin install` 转换的入口外，可直接通过已安装插件目录运行脚本，例如 `node "~/.gemini/config/plugins/spec-dev/scripts/doctor.mjs"` 与 `node "~/.gemini/config/plugins/spec-dev/scripts/status.mjs"`（Windows 下对应 `%USERPROFILE%\.gemini\config\plugins\spec-dev\...`）。
+在 Antigravity 下，原生插件规范不加载 `commands/` 目录；可直接通过已安装插件目录运行脚本，例如 `node "$HOME/.gemini/config/plugins/spec-dev/scripts/doctor.mjs"` 与 `node "$HOME/.gemini/config/plugins/spec-dev/scripts/status.mjs"`（Windows 下对应 `%USERPROFILE%\.gemini\config\plugins\spec-dev\...`）。
 
 ## skill 自己的文件
 

@@ -129,6 +129,7 @@ appendFileSync(traceFile, JSON.stringify({
   USERPROFILE: process.env.USERPROFILE ?? null,
   SPEC_DEV_SESSION_STATE_DIR: process.env.SPEC_DEV_SESSION_STATE_DIR ?? null,
   AGY_CLI_DISABLE_AUTO_UPDATE: process.env.AGY_CLI_DISABLE_AUTO_UPDATE ?? null,
+  matchedEnvKeys: Object.keys(process.env).filter((k) => /^(?:HOME|USERPROFILE|HOMEDRIVE|HOMEPATH|AGY_CLI_DISABLE_AUTO_UPDATE)$/i.test(k)).sort(),
 }) + "\\n");
 
 if (argv[0] === "--version") {
@@ -542,6 +543,79 @@ test("resolveWindowsTar 大小写无关 PATH 解析与缺失报错", (t) => {
   );
 });
 
+test("resolveWindowsNpm 与 resolveWindowsTar 支持软链化的 npm.cmd / tar.exe", (t) => {
+  const outer = makeTempDir(t, "agy-win-symlink-");
+  const realBin = path.join(outer, "real-bin");
+  const shimBin = path.join(outer, "shim-bin");
+  const realNpmCli = path.join(realBin, "node_modules", "npm", "bin", "npm-cli.js");
+  mkdirSync(path.dirname(realNpmCli), { recursive: true });
+  mkdirSync(shimBin, { recursive: true });
+  writeFileSync(path.join(realBin, "npm.cmd"), "@echo off\r\n");
+  writeFileSync(realNpmCli, "console.log('ok');\n");
+  writeFileSync(path.join(realBin, "tar.exe"), "stub-tar");
+
+  try {
+    symlinkSync(path.join(realBin, "npm.cmd"), path.join(shimBin, "npm.cmd"));
+    symlinkSync(path.join(realBin, "tar.exe"), path.join(shimBin, "tar.exe"));
+  } catch (err) {
+    if (process.platform === "win32" && err?.code === "EPERM") {
+      t.skip("Windows environment lacks symlink privilege (EPERM)");
+      return;
+    }
+    throw err;
+  }
+
+  const resolvedNpm = resolveWindowsNpm({ PATH: shimBin }, ["pack"]);
+  assert.ok(resolvedNpm && typeof resolvedNpm === "object");
+  assert.equal(resolvedNpm.mode, "node-cli");
+  assert.equal(realpathSync(resolvedNpm.args[0]), realpathSync(realNpmCli));
+
+  const resolvedTar = resolveWindowsTar({ PATH: shimBin });
+  assert.equal(resolvedTar, path.resolve(path.join(shimBin, "tar.exe")));
+});
+
+test("runOfficialAgyValidateCheck 大小写无关剥离混写用户目录环境变量", (t) => {
+  const outer = makeTempDir(t, "agy-env-ci-");
+  const stub = createAgyStubScript(outer);
+  const logs = [];
+  const mixedEnv = {
+    ...cleanBaseEnv,
+    UserProfile: "/real/mixed-userprofile",
+    Home: "/real/mixed-home",
+    HomeDrive: "Z:",
+    HomePath: "\\real\\path",
+    Agy_Cli_Disable_Auto_Update: "false",
+  };
+  const fakeBuild = (output, opts) => {
+    mkdirSync(path.join(output, ".antigravity-plugin"), { recursive: true });
+    writeFileSync(path.join(output, ".antigravity-plugin/plugin.json"), JSON.stringify({ name: "spec-dev", version: pkgVersion }));
+    writeFileSync(path.join(output, "hooks.json"), JSON.stringify({ "spec-dev-session": { enabled: true, SessionStart: [] } }));
+    if (opts?.format === "portable") {
+      writeFileSync(path.join(output, "plugin.json"), JSON.stringify({ name: "spec-dev", version: pkgVersion }));
+    }
+    return output;
+  };
+  runOfficialAgyValidateCheck({
+    repoRoot: root,
+    requireAgy: true,
+    agyCommand: stub.agyCommand,
+    buildDistributionFn: fakeBuild,
+    env: mixedEnv,
+    log: (m) => logs.push(m),
+  });
+  const trace = stub.readTrace().filter((r) => r.stage !== "SessionStart");
+  assert.ok(trace.length > 0);
+  for (const rec of trace) {
+    assert.ok(!rec.matchedEnvKeys.includes("UserProfile"), `mixed-case UserProfile leaked in ${rec.stage}: ${JSON.stringify(rec.matchedEnvKeys)}`);
+    assert.ok(!rec.matchedEnvKeys.includes("Home"), `mixed-case Home leaked in ${rec.stage}: ${JSON.stringify(rec.matchedEnvKeys)}`);
+    assert.ok(!rec.matchedEnvKeys.includes("HomeDrive"), `mixed-case HomeDrive leaked in ${rec.stage}: ${JSON.stringify(rec.matchedEnvKeys)}`);
+    assert.ok(!rec.matchedEnvKeys.includes("HomePath"), `mixed-case HomePath leaked in ${rec.stage}: ${JSON.stringify(rec.matchedEnvKeys)}`);
+    assert.ok(!rec.matchedEnvKeys.includes("Agy_Cli_Disable_Auto_Update"), `mixed-case AGY auto-update key leaked in ${rec.stage}`);
+    assert.notEqual(rec.USERPROFILE, "/real/mixed-userprofile");
+    assert.equal(rec.USERPROFILE, rec.HOME);
+  }
+});
+
 test("installAndVerifyAgyPlugin 负例单测", (t) => {
   const outer = makeTempDir(t, "agy-install-neg-");
   const dummyPlugin = path.join(outer, "plugin-src");
@@ -847,7 +921,7 @@ test("Scenario: --agy-validate 缺 npm 独立夹具验证 env 贯通且未进入
         env: withEnvPath(cleanBaseEnv, tarOnlyBin),
         log: (m) => logs.push(m),
       }),
-    (err) => err instanceof Error && (/ENOENT|npm/i.test(err.message) || err.code === "ENOENT"),
+    (err) => err instanceof Error && err.code === "ENOENT" && (err.path === "npm" || /\bnpm\b/i.test(err.message)),
   );
   assert.ok(okStub.readTrace().some((r) => r.stage === "--version"));
   assert.equal(tarCalls, 0);
@@ -867,6 +941,7 @@ test("Scenario: --agy-validate 缺 tar 独立夹具证明 npm 先成功再于 ta
     writeFileSync(path.join(npmOnlyBin, "npm.cmd"), "@echo off\r\n");
     const fwdCli = path.join(npmOnlyBin, "node_modules", "npm", "bin", "npm-cli.js");
     mkdirSync(path.dirname(fwdCli), { recursive: true });
+    writeFileSync(path.join(npmOnlyBin, "node_modules", "npm", "package.json"), '{"type":"module"}\n');
     writeFileSync(fwdCli, `import { pathToFileURL } from "node:url";\nawait import(pathToFileURL(${JSON.stringify(hostNpmCli)}).href);\n`);
   } else {
     const hostNpm = findExecutableOnPath(["npm"]);
@@ -898,7 +973,7 @@ test("Scenario: --agy-validate 缺 tar 独立夹具证明 npm 先成功再于 ta
         env: withEnvPath(cleanBaseEnv, npmOnlyBin),
         log: (m) => logs.push(m),
       }),
-    (err) => err instanceof Error && (/tar/i.test(err.message) || err.path === "tar" || err.code === "ENOENT"),
+    (err) => err instanceof Error && err.code === "ENOENT" && (err.path === "tar" || /\btar\b/i.test(err.message)),
   );
   assert.ok(okStub.readTrace().some((r) => r.stage === "--version"));
   const npmPackRec = spawnRecords.find((r) => r.args.includes("pack"));
@@ -948,6 +1023,7 @@ test("Scenario: check-plugin --codex-validate --agy-validate 双标志顺序执�
     writeFileSync(path.join(buildOnlyBin, "npm.cmd"), "@echo off\r\n");
     const fwdCli = path.join(buildOnlyBin, "node_modules", "npm", "bin", "npm-cli.js");
     mkdirSync(path.dirname(fwdCli), { recursive: true });
+    writeFileSync(path.join(buildOnlyBin, "node_modules", "npm", "package.json"), '{"type":"module"}\n');
     writeFileSync(fwdCli, `import { pathToFileURL } from "node:url";\nawait import(pathToFileURL(${JSON.stringify(hostNpmCli)}).href);\n`);
     const sys32 = path.join(getEnvCI(process.env, "SystemRoot") || "C:\\Windows", "System32");
     for (const forbidden of ["codex.exe", "codex.com", "agy.exe", "agy.com"]) {

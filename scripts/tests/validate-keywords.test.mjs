@@ -315,6 +315,20 @@ test("Scenario: 六处清单版本同步、官方 Schema 与 Marketplace 附加�
       },
       pattern: /128|viewBox/i,
     },
+    {
+      label: "logo SVG has non-numeric minX/minY in viewBox",
+      opts: {
+        logoContent: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="foo bar 128 128"><rect width="128" height="128"/></svg>\n',
+      },
+      pattern: /invalid viewBox|viewBox/i,
+    },
+    {
+      label: "logo SVG has viewBox outside root <svg> tag",
+      opts: {
+        logoContent: '<svg xmlns="http://www.w3.org/2000/svg"><g viewBox="0 0 128 128"/></svg>\n',
+      },
+      pattern: /viewBox/i,
+    },
   ];
 
   for (const { label, opts, pattern } of mutations) {

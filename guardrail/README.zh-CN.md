@@ -78,7 +78,7 @@ guardrail/
     ├── pre-push              # 版本化 git hook（第二道闸）
     ├── github-workflow.yml   # CI
     ├── CLAUDE.md.snippet     # Claude 软提示
-    └── AGENTS.md.snippet     # Codex 软提示
+    └── AGENTS.md.snippet     # Codex / Antigravity 软提示
 ```
 
 ## 已知边界

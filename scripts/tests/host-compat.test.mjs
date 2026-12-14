@@ -168,14 +168,18 @@ test('Antigravity 多宿主文档按职责同步登记', () => {
   assert.match(pr, /Antigravity/);
   assert.match(pr, /scripts\/doctor\.mjs/);
   assert.match(pr, /scripts\/status\.mjs/);
+  assert.doesNotMatch(pr, /node\s+"~\//, 'plugin-root.md 命令不得把 ~ 包在双引号内（POSIX 不展开）');
+  assert.doesNotMatch(pr, /agy plugin install.*转换/, 'plugin-root.md 不得声称原生安装自动转换 commands/ 为 skill');
 
   // 3. README.md 与 README.zh-CN.md
   const en = raw('README.md');
   const zh = raw('README.zh-CN.md');
   for (const [name, text] of [['README.md', en], ['README.zh-CN.md', zh]]) {
-    for (const token of ['agy plugin install', '.antigravity-plugin/', 'assets/logo.svg', 'hooks.json', '--agy-validate', '--require-agy']) {
+    for (const token of ['agy plugin install https://github.com/FlameMida/spec-dev/tree/dist', '.antigravity-plugin/', 'assets/logo.svg', 'hooks.json', '--agy-validate', '--require-agy']) {
       assert.ok(text.includes(token), `${name} 缺少 ${token}`);
     }
+    assert.doesNotMatch(text, /node\s+"~\//, `${name} 命令不得把 ~ 包在双引号内（POSIX 不展开）`);
+    assert.doesNotMatch(text, /converts `commands\/` into skills|把 `commands\/` 转为 skill/, `${name} 不得声称原生安装自动转换 commands/ 为 skill`);
     const softRows = text.split('\n').filter((l) => l.startsWith('| soft |'));
     assert.ok(softRows.some((l) => /`agy`\s*CLI/i.test(l)), `${name} 运行时依赖表 soft 行缺少 agy CLI`);
     assert.match(text, /Windows[\s\S]{0,160}(cross-platform|跨平台)/i, `${name} 须明确区分 Linux/macOS 全量 npm test 与 Windows 跨平台单测集`);

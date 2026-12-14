@@ -54,10 +54,10 @@ Upgrade later with `codex plugin marketplace upgrade spec-agent-skills`. The plu
 **Antigravity (`agy`)** (run in a terminal)
 
 ```bash
-agy plugin install https://github.com/FlameMida/spec-dev.git#dist
+agy plugin install https://github.com/FlameMida/spec-dev/tree/dist
 ```
 
-Antigravity installs plugins under `~/.gemini/config/plugins/spec-dev/` and automatically loads all 13 skills plus the root `hooks.json` `SessionStart` notice. You can also run `doctor` and `status` directly from the installed plugin directory (`node "~/.gemini/config/plugins/spec-dev/scripts/doctor.mjs"` or `scripts/status.mjs`).
+Antigravity installs plugins under `~/.gemini/config/plugins/spec-dev/` and automatically loads all 13 skills plus the root `hooks.json` `SessionStart` notice. You can run `doctor` and `status` directly from the installed plugin directory (`node "$HOME/.gemini/config/plugins/spec-dev/scripts/doctor.mjs"` or `scripts/status.mjs`).
 
 **Pi and Grok Build**
 
@@ -210,7 +210,7 @@ The installer is idempotent. The default one-page spec has no frontmatter, so it
 |---|---|---|---|---|
 | Claude Code | ✅ marketplace `skills[]` | ✅ generic subagents + briefs inside skills | ✅ plugin injection; guardrail install available | `.claude-plugin/` |
 | Codex | ✅ directory auto-discovery | ✅ generic subagents + briefs inside skills | ✅ codex-hooks; trust required | `.codex-plugin/` |
-| Antigravity (`agy`) | ✅ directory auto-discovery | ✅ `invoke_subagent` + briefs inside skills | ✅ root `hooks.json` (`SessionStart`); guardrail installs `.agents/hooks.json` | `.antigravity-plugin/` |
+| Antigravity (`agy`) | ✅ directory auto-discovery | ✅ generic subagents + briefs inside skills | ✅ root `hooks.json` (`SessionStart`); guardrail installs `.agents/hooks.json` | `.antigravity-plugin/` |
 | Grok Build | ✅ Claude-compatible (official claim) | ✅ same as Claude Code; behavior subject to actual acceptance | ⚠️ hook support differs; SessionStart does not inject context into the model | reuses `.claude-plugin/` |
 | Pi | ✅ `package.json` `pi.skills` | ⚠️ requires the `pi-subagents` extension; otherwise the main thread does the work and says so | ❌ requires a separate TS extension adaptation | `package.json` |
 | Agent Plugins 1.0.0 | ✅ root `plugin.json` + `skills/` | — outside the portable standard | — outside the portable standard | `plugin.json` |
@@ -300,7 +300,7 @@ npm test
 
 `package.json.files` is the shared distribution list. After a `v*` tag, `.github/workflows/distribution.yml` first runs read-only `prepare` (binding the immutable commit SHA), `validate-codex` (Codex install/discovery and release tests), and a 6-runner `validate-matrix` (`ubuntu-22.04`, `ubuntu-24.04`, `macos-15`, `macos-26`, `windows-2022`, `windows-2025` running `--agy-validate --require-agy`, `validate-skills --size-only`, `check-openai-sync`, and release validation tests). Only after all read-only gates pass does the single write-scoped `distribute` job build and update `dist`, produce ZIP, tar.gz, and npm tgz artifacts, re-verify the remote tag before each publish step, and create the GitHub Release with the matching CHANGELOG section as notes. Rebuilding identical output is a no-op; older versions or different content at the same version cannot overwrite the distribution.
 
-`.github/workflows/test.yml` runs on the same 6-runner matrix on every push to `main` and on pull requests: every OS runs `--agy-validate --require-agy`, `validate-skills --size-only`, and `check-openai-sync` in separate steps; Linux and macOS run the full `npm test` suite, while Windows runs the curated cross-platform test set. Repository guidance for agents lives in the root `AGENTS.md` (`CLAUDE.md` only imports it). Neither Codex nor Antigravity natively loads `commands/` as plugin commands (though `agy plugin install` converts `commands/` into skills): each skill's own entry check covers `/triage`, and `doctor` / `status` can always be run directly from the installed plugin directory (`scripts/doctor.mjs` and `scripts/status.mjs`).
+`.github/workflows/test.yml` runs on the same 6-runner matrix on every push to `main` and on pull requests: every OS runs `--agy-validate --require-agy`, `validate-skills --size-only`, and `check-openai-sync` in separate steps; Linux and macOS run the full `npm test` suite, while Windows runs the curated cross-platform test set. Repository guidance for agents lives in the root `AGENTS.md` (`CLAUDE.md` only imports it). Neither Codex nor Antigravity natively loads `commands/`: each skill's own entry check covers `/triage`, and `doctor` / `status` are run directly from the installed plugin directory (`scripts/doctor.mjs` and `scripts/status.mjs`).
 
 ### Maturity tiers and release discipline
 
@@ -360,9 +360,9 @@ spec-dev/                            # repository root = plugin root
 │   ├── anysearch/                   # real-time search and page-extraction CLI
 │   └── wtf/                         # plain-language terminal diagrams
 ├── scripts/
-│   ├── check-plugin.mjs             # manifest, directory, and Codex installation checks
+│   ├── check-plugin.mjs             # manifest, schema, hooks.json, Codex & Antigravity checks
 │   ├── validate-output.mjs          # generic JSON schema validation
-│   ├── schemas/                     # vendored manifest schema
+│   ├── schemas/                     # vendored manifest schemas
 │   ├── validate-skills.mjs          # skill structure and size validation
 │   ├── check-openai-sync.mjs        # openai.yaml synchronization check
 │   ├── doctor.mjs                   # health diagnostics

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Shared runtime selection; Git omits the portable manifest for Codex hook support.
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,7 +28,7 @@ function findInPath(env, filename) {
     if (!dir) continue;
     const candidate = path.join(dir, filename);
     try {
-      if (existsSync(candidate) && lstatSync(candidate).isFile()) {
+      if (existsSync(candidate) && statSync(candidate).isFile()) {
         return path.resolve(candidate);
       }
     } catch {
@@ -49,15 +49,24 @@ export function resolveWindowsNpm(env, npmArgs = []) {
   const npmCmd = findInPath(env, "npm.cmd");
   if (!npmCmd) throw createEnoent("npm");
 
-  const siblingNpmCli = path.join(path.dirname(npmCmd), "node_modules", "npm", "bin", "npm-cli.js");
-  if (existsSync(siblingNpmCli)) {
-    return {
-      command: process.execPath,
-      args: [siblingNpmCli, ...npmArgs],
-      mode: "node-cli",
-      windowsVerbatimArguments: false,
-      envOverrides: {},
-    };
+  const candidateDirs = [path.dirname(npmCmd)];
+  try {
+    const realDir = path.dirname(realpathSync(npmCmd));
+    if (!candidateDirs.includes(realDir)) candidateDirs.push(realDir);
+  } catch {
+    // keep original dir only
+  }
+  for (const dir of candidateDirs) {
+    const siblingNpmCli = path.join(dir, "node_modules", "npm", "bin", "npm-cli.js");
+    if (existsSync(siblingNpmCli)) {
+      return {
+        command: process.execPath,
+        args: [siblingNpmCli, ...npmArgs],
+        mode: "node-cli",
+        windowsVerbatimArguments: false,
+        envOverrides: {},
+      };
+    }
   }
 
   const allValues = [npmCmd, ...npmArgs.map(String)];

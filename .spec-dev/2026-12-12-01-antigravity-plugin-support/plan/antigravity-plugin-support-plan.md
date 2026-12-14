@@ -515,3 +515,14 @@
 - **分支**：`plan/2026-12-12-01-antigravity-plugin-support`（基线提交 `cefeed06`；同步了主工作区中尚未提交的最新 spec 与 plan 修订）
 - **环境**：Node.js `v26.8.2`、npm `11.19.1`、`agy 1.5.30`（零外部 npm 依赖，无需安装）
 - **收尾预先决定**：做完再问
+- **小偏差记录**：
+  - 主工作区在开工前有未提交的最新 spec/plan 修订，已在隔离 worktree 首提交（`b966c934`）同步，保持 `main` 工作区未触碰。
+- **独立双视角审查及处置**（`Spec Compliance Reviewer` + `Quality & Conventions Reviewer`，均只读审查 `b966c934...HEAD`，0 高严重性）：
+  1. `[中]` `scripts/build-distribution.mjs` `findInPath` 改用 `statSync` 兼容软链化 `npm.cmd`/`tar.exe`，并在 `resolveWindowsNpm` 额外检查 `realpathSync(npmCmd)` 同源 `npm-cli.js`（已补复现测试并修复）。
+  2. `[中]` `scripts/lib/agy-plugin-check.mjs` `createIsolatedAgyEnv` 大小写无关剥离 `HOME`/`USERPROFILE`/`HOMEDRIVE`/`HOMEPATH`/`AGY_CLI_DISABLE_AUTO_UPDATE`，消除 Windows 混写键/UNC 隔离残留（已补复现测试并修复）。
+  3. `[中]` `scripts/tests/agy-plugin-check.test.mjs` 收紧缺 `npm`/`tar` 负例断言去除过宽 `|| err.code === "ENOENT"`，并为临时 ESM `npm-cli.js` 补 `package.json`（已修复）。
+  4. `[中]` `plugin-root.md` 与双语 `README` 中 `node "~/.gemini/..."` 双引号阻止 POSIX `~` 展开，改为 `node "$HOME/.gemini/..."`；并移除原生插件安装自动把 `commands/` 转为 skill 的误导描述（已补复现测试并修复）。
+  5. `[实测修正]` 响应审查疑点，在隔离 HOME 实测 `agy 1.5.30`：`agy plugin install https://github.com/FlameMida/spec-dev.git#dist` 忽略 `#dist` 克隆默认分支，而 `https://github.com/FlameMida/spec-dev/tree/dist` 才真正检出 `dist` 分支；双语 `README` 已同步修正并纳入测试锁定。
+  6. `[低]` 收紧 `scripts/check-plugin.mjs` 与 `manifests.test.mjs` 的 `<svg>` 根标签 `viewBox` 全四值合法性校验（已补复现测试并修复）；统一双语 `README` 平台表子代理列能力描述、目录注释与 `guardrail/README*.md`、`AGENTS.md.snippet` 提及 Antigravity。
+- **任务外发现 / 待 CI 实机关注**：
+  - Windows Runner（`windows-2022`/`windows-2025`）在默认英文代码页（CP1252）下系统自带 `bsdtar`（`tar.exe`）处理含中文字符的 `-C <destination>` 参数与 6 组合远程 CI 矩阵的端到端运行，当前 macOS 环境无法直接实测，待推送或 CI 运行时关注验证。

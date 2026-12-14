@@ -213,16 +213,17 @@ function assertAntigravityPluginSchema() {
       problems.push(`logo file does not exist: ${logo}`);
     } else {
       const svgText = readFileSync(resolvedLogo, "utf8");
-      if (!/<svg\b/i.test(svgText)) {
+      const svgTagMatch = svgText.match(/<svg\b[^>]*>/i);
+      if (!svgTagMatch) {
         problems.push(`logo ${logo} must contain an <svg root element`);
       } else {
-        const vbMatch = svgText.match(/\bviewBox\s*=\s*["']([^"']+)["']/i);
+        const vbMatch = svgTagMatch[0].match(/\bviewBox\s*=\s*["']([^"']+)["']/i);
         if (!vbMatch) {
-          problems.push(`logo ${logo} must define a viewBox attribute`);
+          problems.push(`logo ${logo} must define a viewBox attribute on root <svg>`);
         } else {
           const parts = vbMatch[1].trim().split(/[\s,]+/).map(Number);
           const [, , width, height] = parts;
-          if (parts.length !== 4 || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+          if (parts.length !== 4 || !parts.every(Number.isFinite) || width <= 0 || height <= 0) {
             problems.push(`logo ${logo} has invalid viewBox: ${JSON.stringify(vbMatch[1])}`);
           } else if (width !== height) {
             problems.push(`logo ${logo} must be 1:1 square (viewBox width === height), got ${width}x${height}`);

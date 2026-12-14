@@ -17,7 +17,9 @@ export function isStrictSubdir(parent, target, pathImpl = path) {
 
 function createIsolatedAgyEnv(baseEnv, isolatedHome, isolatedStateDir) {
   const cleaned = Object.fromEntries(
-    Object.entries(baseEnv || process.env).filter(([k]) => !/^(?:GIT_|SPEC_DEV_)/i.test(k)),
+    Object.entries(baseEnv || process.env).filter(
+      ([k]) => !/^(?:GIT_|SPEC_DEV_|HOME$|USERPROFILE$|HOMEDRIVE$|HOMEPATH$|AGY_CLI_DISABLE_AUTO_UPDATE$)/i.test(k),
+    ),
   );
   const isolated = {
     ...cleaned,
