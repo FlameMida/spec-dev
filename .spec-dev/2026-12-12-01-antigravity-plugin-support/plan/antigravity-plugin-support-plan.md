@@ -166,7 +166,7 @@
   - 诊断 CLI：`node guardrail/session-context.mjs [--host antigravity] --explain`（只读不写盘 → exit `0`, stdout 纯文本 `decision: <inject|skip> reason: <...>`）
   - Hook CLI：`node guardrail/check-spec-drift.mjs --hook --host antigravity`（stdin `{hookEventName?, cwd?, workspacePaths?, toolCall:{id?, name, args}}` → exit `0`, stdout `{"decision":"allow"}` | `{"decision":"deny","reason":string}`）
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   1. 为满足有效红（禁止缺失导出 `SyntaxError`），先在 `guardrail/lib/spec-data.mjs` 添加占位空桩 `export function isWithinWorkspace() { return false; }`，再新建 `scripts/tests/agy-hook-protocol.test.mjs`（所有 `session-context` 用例使用独立临时 `SPEC_DEV_SESSION_STATE_DIR` 与唯一 `conversationId`，并封装 `parseHookJson(stdout)` 先断言非空再 `JSON.parse`）：
      - **独立用例 `插件根 hooks.json 声明与 check-plugin 严格结构校验`**（与脚本协议测试拆分，避免首句失败截断后续断言）：
@@ -196,7 +196,7 @@
      - `distribution.test.mjs` 断言 `hooks.json` 与 `scripts/lib/agy-hooks-manifest.mjs` 进入 `npm pack`/`portable`/`git`/`dist`；
      - `validate-keywords.test.mjs`（L91–111）与 `release-hooks.test.mjs`（L129–155）的 `check-plugin --root` 临时夹具同时补齐合法 `hooks.json` **与目标脚本 `guardrail/session-context.mjs`**（确保合法基线退出码 `0`，且删除脚本时失败、恢复后单项字段变异仍按各自原因失败）。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/agy-hook-protocol.test.mjs scripts/tests/distribution.test.mjs`
   预期（逐 Scenario）：
@@ -205,7 +205,7 @@
   - `Scenario: check-spec-drift 的 Antigravity 编辑拦截...`：`parseHookJson` 断言失败（当前输出空 stdout 而非 JSON `decision`）；
   - `distribution.test.mjs`：`npm pack` 列表缺少 `hooks.json` 与 `scripts/lib/agy-hooks-manifest.mjs` 断言失败。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - 创建插件根 `hooks.json`：
     ```json
@@ -239,16 +239,16 @@
     - 普通漂移违例在 `IS_AGY` 下输出 `{"decision":"deny","reason": stripAnsi(...)}`（含受保护路径、spec 路径与解除方式）并 exit `0`；`GuardFailure`（如 `unmerged index entry`）在 `IS_AGY` 下输出 `{"decision":"deny","reason": "[spec-dev guard] <err.message> — resolve merge conflicts / git index issues before editing."}` 并 exit `0`；内部非预期异常输出告警到 stderr 并 stdout `{"decision":"allow"}` exit `0`。
   - 更新 `scripts/check-plugin.mjs`：新增 `assertAntigravityHooksManifest()` 调用共享 `inspectAntigravityHooksManifest(repoRoot)`，非 `"ok"` 时抛出详细诊断。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/agy-hook-protocol.test.mjs scripts/tests/hook-protocol.test.mjs scripts/tests/drift-guard.test.mjs scripts/tests/session-explain.test.mjs scripts/tests/distribution.test.mjs scripts/tests/validate-keywords.test.mjs scripts/tests/release-hooks.test.mjs && node scripts/check-plugin.mjs && node scripts/validate-skills.mjs --size-only && node scripts/check-openai-sync.mjs`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "feat(guardrail): 适配 Antigravity hooks JSON 协议并新增插件根 hooks.json"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`node --test scripts/tests/agy-hook-protocol.test.mjs scripts/tests/distribution.test.mjs` 5 项失败（`hooks.json` 缺失、`session-context` 返回 `hookSpecificOutput` 而非 `injectSteps`、`check-spec-drift` 输出空 stdout 而非 JSON `decision`、`npm pack`/`portable` 缺 `hooks.json`）。绿：补齐实现后 66/66 全部通过，三项静态校验全部通过。
 
 ---
 

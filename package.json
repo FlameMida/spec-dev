@@ -15,6 +15,7 @@
     "assets/readme/",
     "commands/",
     "guardrail/",
+    "hooks.json",
     "hooks/",
     "scripts/*.mjs",
     "scripts/lib/",

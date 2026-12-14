@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildDistribution } from "./build-distribution.mjs";
+import { inspectAntigravityHooksManifest } from "./lib/agy-hooks-manifest.mjs";
 import { inspectCodexHooks, assertCodexHooks } from "./lib/codex-hook-check.mjs";
 import { validateFileAgainstSchema } from "./validate-output.mjs";
 
@@ -49,6 +50,7 @@ try {
   assertManifestVersionsInSync();
   assertRootPluginSchema();
   assertAntigravityPluginSchema();
+  assertAntigravityHooksManifest();
   assertSkillsListedInMarketplace();
   assertNoSymlinks(repoRoot);
   console.log("Plugin package checks passed.");
@@ -220,6 +222,15 @@ function assertAntigravityPluginSchema() {
 
   if (problems.length > 0) {
     throw new Error(`.antigravity-plugin/plugin.json failed Marketplace/plugin checks:\n- ${problems.join("\n- ")}`);
+  }
+}
+
+function assertAntigravityHooksManifest() {
+  const result = inspectAntigravityHooksManifest(repoRoot);
+  if (result.status !== "ok") {
+    throw new Error(
+      `Root hooks.json failed Antigravity hooks validation (${result.status}):\n- ${result.errors.join("\n- ")}`,
+    );
   }
 }
 

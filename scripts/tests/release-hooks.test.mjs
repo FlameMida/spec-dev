@@ -158,6 +158,13 @@ test('check-plugin --root ignores symlinks inside .worktrees, .spec-dev, and .pi
   }, null, 2) + '\n');
   put('assets/logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" fill="#2563EB"/></svg>\n');
   put('package.json', JSON.stringify({ name: 'demo-plugin', version: '1.0.0' }, null, 2) + '\n');
+  put('hooks.json', JSON.stringify({
+    'spec-dev-session': {
+      enabled: true,
+      SessionStart: [{ type: 'command', command: 'node ./guardrail/session-context.mjs --host antigravity', timeout: 10 }],
+    },
+  }, null, 2) + '\n');
+  put('guardrail/session-context.mjs', '// stub\n');
   put('skills/demo/SKILL.md', '---\nname: demo\ndescription: demo\n---\n# Demo\n');
   for (const ignored of ['.worktrees/demo', '.spec-dev/tmp', '.pi/cache']) {
     mkdirSync(path.join(dir, ignored), { recursive: true });

@@ -24,7 +24,7 @@ test("npm / Pi package excludes repository specs and retains plugin runtime file
   const files = pack.files.map(({ path: name }) => name);
   const leaked = files.filter((name) => name.split("/").includes(".spec-dev"));
   assert.equal(leaked.length, 0, `repository specs leaked into npm package: ${leaked.slice(0, 3).join(", ")}`);
-  for (const name of ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".antigravity-plugin/plugin.json", "assets/logo.svg", "hooks/hooks.json", "hooks/codex-hooks.json", "guardrail/install.mjs", "scripts/check-plugin.mjs", "scripts/status.mjs", "scripts/doctor.mjs", "scripts/validate-output.mjs", "scripts/lib/codex-hook-check.mjs", "scripts/schemas/agent-plugin-1.0.0.json", "scripts/schemas/antigravity-plugin-1.0.0.json", "skills/exploring/SKILL.md", "LICENSE"]) {
+  for (const name of ["plugin.json", ".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".antigravity-plugin/plugin.json", "assets/logo.svg", "hooks.json", "hooks/hooks.json", "hooks/codex-hooks.json", "guardrail/install.mjs", "scripts/check-plugin.mjs", "scripts/status.mjs", "scripts/doctor.mjs", "scripts/validate-output.mjs", "scripts/lib/codex-hook-check.mjs", "scripts/lib/agy-hooks-manifest.mjs", "scripts/schemas/agent-plugin-1.0.0.json", "scripts/schemas/antigravity-plugin-1.0.0.json", "skills/exploring/SKILL.md", "LICENSE"]) {
     assert.ok(files.includes(name), `missing runtime file: ${name}`);
   }
   const leakedTests = files.filter((name) => name.startsWith("scripts/tests/"));
@@ -100,7 +100,7 @@ test("built plugin is self-contained; Git publication excludes specs, updates sa
   }
   assert.ok(!existsSync(path.join(distribution, 'scripts/tests')), 'scripts/tests must not ship in portable distribution');
   assert.ok(!existsSync(path.join(gitDistribution, 'scripts/tests')), 'scripts/tests must not ship in git distribution');
-  for (const retained of [".antigravity-plugin/plugin.json", "assets/logo.svg", 'scripts/check-plugin.mjs', 'scripts/status.mjs', 'scripts/doctor.mjs', 'scripts/validate-output.mjs', 'scripts/lib/codex-hook-check.mjs', 'scripts/schemas/agent-plugin-1.0.0.json', 'scripts/schemas/antigravity-plugin-1.0.0.json']) {
+  for (const retained of [".antigravity-plugin/plugin.json", "assets/logo.svg", "hooks.json", 'scripts/check-plugin.mjs', 'scripts/status.mjs', 'scripts/doctor.mjs', 'scripts/validate-output.mjs', 'scripts/lib/codex-hook-check.mjs', 'scripts/lib/agy-hooks-manifest.mjs', 'scripts/schemas/agent-plugin-1.0.0.json', 'scripts/schemas/antigravity-plugin-1.0.0.json']) {
     assert.ok(existsSync(path.join(distribution, retained)), `portable distribution missing ${retained}`);
     assert.ok(existsSync(path.join(gitDistribution, retained)), `git distribution missing ${retained}`);
   }
@@ -155,6 +155,8 @@ test("built plugin is self-contained; Git publication excludes specs, updates sa
   assert.ok(existsSync(path.join(installed, '.claude-plugin/plugin.json')));
   assert.ok(existsSync(path.join(installed, '.antigravity-plugin/plugin.json')));
   assert.ok(existsSync(path.join(installed, 'assets/logo.svg')));
+  assert.ok(existsSync(path.join(installed, 'hooks.json')));
+  assert.ok(existsSync(path.join(installed, 'scripts/lib/agy-hooks-manifest.mjs')));
   assert.ok(existsSync(path.join(installed, 'scripts/schemas/antigravity-plugin-1.0.0.json')));
   assert.equal(run("git", ["log", "--oneline", "--all", "--", ".spec-dev"], installed), "", "dist must not inherit source history");
   assert.ok(existsSync(path.join(installed, "guardrail/install.mjs")));

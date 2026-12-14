@@ -1,3 +1,5 @@
+import path from "node:path";
+
 export function parseFrontmatter(text) {
   const normalized = String(text ?? "").replace(/\r\n/g, "\n");
   if (!/^---(?:\n|$)/.test(normalized)) return null;
@@ -111,4 +113,12 @@ function globToRegExp(glob) {
     else re += c;
   }
   return new RegExp(re + "$");
+}
+
+export function isWithinWorkspace(ws, target, pathImpl = path) {
+  if (typeof ws !== "string" || !ws.trim() || typeof target !== "string" || !target.trim()) {
+    return false;
+  }
+  const rel = pathImpl.relative(pathImpl.resolve(ws), pathImpl.resolve(target));
+  return rel === "" || (rel !== ".." && !rel.startsWith(".." + pathImpl.sep) && !pathImpl.isAbsolute(rel));
 }

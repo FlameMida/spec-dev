@@ -118,6 +118,13 @@ function createCheckPluginFixture(t, overrides = {}) {
   put(".antigravity-plugin/plugin.json", JSON.stringify(agyPlugin, null, 2) + "\n");
   put("package.json", JSON.stringify({ name: "spec-dev", version: "1.0.0" }));
   put("skills/demo/SKILL.md", "---\nname: demo\ndescription: demo\n---\n# Demo\n");
+  put("hooks.json", JSON.stringify({
+    "spec-dev-session": {
+      enabled: true,
+      SessionStart: [{ type: "command", command: "node ./guardrail/session-context.mjs --host antigravity", timeout: 10 }],
+    },
+  }, null, 2) + "\n");
+  put("guardrail/session-context.mjs", "// stub\n");
   if (overrides.logoContent !== null) {
     put(overrides.logoFile ?? "assets/logo.svg", overrides.logoContent ?? VALID_SVG_128);
   }

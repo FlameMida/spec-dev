@@ -1,0 +1,12 @@
+{
+  "spec-dev-session": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./guardrail/session-context.mjs --host antigravity",
+        "timeout": 10
+      }
+    ]
+  }
+}

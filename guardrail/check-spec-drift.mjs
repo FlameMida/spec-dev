@@ -2,12 +2,21 @@
 // Shared drift guard for worktree, index and per-commit history.
 // A change that touches code covered by an active spec must also touch that spec.
 import {execFileSync} from 'node:child_process';
-import {readFileSync,realpathSync} from 'node:fs';
+import {lstatSync,readFileSync,realpathSync} from 'node:fs';
 import path from 'node:path';
-import {parseFrontmatter,globMatch} from './lib/spec-data.mjs';
+import {parseFrontmatter,globMatch,isWithinWorkspace} from './lib/spec-data.mjs';
 import {createGitView,GuardFailure} from './lib/git-view.mjs';
 const MODE=process.argv[2],TRAILER_RE=/^spec-guard:\s*(off|skip)\b/im,LEGACY_TASK_RE=/^spec-task:/im;
 const warnOnly=MODE==='--worktree'&&process.argv.includes('--warn-only'),notices=[];
+let host='default';
+const hostIdx=process.argv.indexOf('--host');
+if(hostIdx!==-1){
+  const val=process.argv[hostIdx+1];
+  if(MODE!=='--hook'||!val||val.startsWith('--')||!['default','antigravity'].includes(val))usage();
+  host=val;
+}
+const IS_AGY=MODE==='--hook'&&host==='antigravity';
+const stripAnsi=s=>s.replace(/\x1b\[[0-9;]*m/g,'');
 let stdinCache=null;
 const raw=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
 const git=(repo,...args)=>raw(repo,...args).trim();
@@ -111,50 +120,174 @@ function extractEventCwd(raw){
     return null;
   }
 }
+function nearestExistingDir(p){
+  let cur=path.resolve(p);
+  while(true){
+    try{
+      const st=lstatSync(cur);
+      if(st.isDirectory())return realpathSync(cur);
+      const parent=path.dirname(cur);
+      if(parent===cur)return null;
+      cur=parent;
+    }catch{
+      const parent=path.dirname(cur);
+      if(parent===cur)return null;
+      cur=parent;
+    }
+  }
+}
+function resolveGitRoot(p){
+  const dir=nearestExistingDir(p);
+  if(!dir)return null;
+  try{
+    return realpathSync(git(dir,'rev-parse','--show-toplevel'));
+  }catch{
+    return null;
+  }
+}
+function agyDecision(decision,reason){
+  const payload=reason!==undefined?{decision,reason}:{decision};
+  console.log(JSON.stringify(payload));
+}
 try{
   if(!['--staged','--range','--push','--files','--hook','--worktree'].includes(MODE))usage();
   if(process.argv.includes('--warn-only')&&!warnOnly)usage();
-  const hookPayload=MODE==='--hook'?extractHookPayload(readStdin()):null;
-  if(MODE==='--hook'&&hookPayload.files.length===0)process.exit(0);
-  const eventCwd=MODE==='--hook'?hookPayload.cwd:warnOnly?extractEventCwd(readStdin()):null;
-  const baseCwd=eventCwd||process.cwd();
-  const repo=realpathSync(git(baseCwd,'rev-parse','--show-toplevel'));let violations=[];
-  if(MODE==='--range'||MODE==='--push'){
-    const records=MODE==='--range'?rangeChecks(repo,process.argv[3]):pushChecks(repo);
-    for(const record of records){process.stderr.write(JSON.stringify(record)+'\n');violations.push(...record.violations);}
-  }else{
-    let changed;
-    if(MODE==='--staged')changed=files(repo,'diff','--cached','--name-only','--no-renames','-z');
-    else if(MODE==='--worktree')changed=dirty(repo);
-    else{
-      const input=MODE==='--hook'?hookPayload.files:process.argv.slice(3);
-      changed=input.map(file=>repoRelative(repo,file,baseCwd)).filter(Boolean);
-      if(MODE==='--hook'&&changed.length===0)process.exit(0);
+  if(IS_AGY){
+    const hookPayload=extractHookPayload(readStdin(),true);
+    if(hookPayload.files.length===0){
+      agyDecision('allow');
+      process.exit(0);
     }
-    const view=createGitView(repo,MODE==='--staged'?'index':'worktree'),previous=createGitView(repo,'commit','HEAD');
-    violations=check(changed,view,previous,MODE==='--hook'?dirty(repo):[]);
-  }
-  if(violations.length){
-    report(violations);process.exitCode=blockedCode();
+    let candidateWorkspaces=[];
+    if(hookPayload.workspacePaths.length>0){
+      candidateWorkspaces=[...new Set(hookPayload.workspacePaths.map(w=>canonicalPath(w)))];
+    }else if(hookPayload.cwd){
+      const cwdCanon=canonicalPath(hookPayload.cwd);
+      const cwdRepo=resolveGitRoot(cwdCanon);
+      candidateWorkspaces=[cwdRepo||cwdCanon];
+    }else{
+      agyDecision('allow');
+      process.exit(0);
+    }
+    const relBase=hookPayload.cwd||hookPayload.workspacePaths[0]||null;
+    const repoGroups=new Map();
+    for(const rawFile of hookPayload.files){
+      let resolvedFile;
+      if(path.isAbsolute(rawFile)){
+        resolvedFile=canonicalPath(rawFile);
+      }else{
+        if(!relBase)continue;
+        resolvedFile=canonicalPath(path.resolve(canonicalPath(relBase),rawFile));
+      }
+      const matchedWs=candidateWorkspaces
+        .filter(ws=>isWithinWorkspace(ws,resolvedFile))
+        .sort((a,b)=>b.length-a.length)[0];
+      if(!matchedWs)continue;
+      const repo=resolveGitRoot(resolvedFile)||resolveGitRoot(matchedWs);
+      if(!repo)continue;
+      const rel=repoRelative(repo,resolvedFile,repo);
+      if(!rel)continue;
+      if(!repoGroups.has(repo))repoGroups.set(repo,new Set());
+      repoGroups.get(repo).add(rel);
+    }
+    if(repoGroups.size===0){
+      agyDecision('allow');
+      process.exit(0);
+    }
+    const violations=[];
+    for(const [repo,relFiles] of repoGroups.entries()){
+      const view=createGitView(repo,'worktree'),previous=createGitView(repo,'commit','HEAD');
+      violations.push(...check([...relFiles],view,previous,dirty(repo)));
+    }
+    if(violations.length){
+      agyDecision('deny',stripAnsi(formatReport(violations)).trimEnd());
+    }else{
+      agyDecision('allow');
+    }
+    process.exitCode=0;
+  }else{
+    const hookPayload=MODE==='--hook'?extractHookPayload(readStdin(),false):null;
+    if(MODE==='--hook'&&hookPayload.files.length===0)process.exit(0);
+    const eventCwd=MODE==='--hook'?hookPayload.cwd:warnOnly?extractEventCwd(readStdin()):null;
+    const baseCwd=eventCwd||process.cwd();
+    const repo=realpathSync(git(baseCwd,'rev-parse','--show-toplevel'));let violations=[];
+    if(MODE==='--range'||MODE==='--push'){
+      const records=MODE==='--range'?rangeChecks(repo,process.argv[3]):pushChecks(repo);
+      for(const record of records){process.stderr.write(JSON.stringify(record)+'\n');violations.push(...record.violations);}
+    }else{
+      let changed;
+      if(MODE==='--staged')changed=files(repo,'diff','--cached','--name-only','--no-renames','-z');
+      else if(MODE==='--worktree')changed=dirty(repo);
+      else{
+        const input=MODE==='--hook'?hookPayload.files:process.argv.slice(3);
+        changed=input.map(file=>repoRelative(repo,file,baseCwd)).filter(Boolean);
+        if(MODE==='--hook'&&changed.length===0)process.exit(0);
+      }
+      const view=createGitView(repo,MODE==='--staged'?'index':'worktree'),previous=createGitView(repo,'commit','HEAD');
+      violations=check(changed,view,previous,MODE==='--hook'?dirty(repo):[]);
+    }
+    if(violations.length){
+      report(violations);process.exitCode=blockedCode();
+    }
   }
 }catch(error){
-  if(error instanceof GuardFailure){output('[spec-dev guard] '+error.message+'\n');process.exitCode=blockedCode();}
+  if(IS_AGY){
+    if(error instanceof GuardFailure){
+      agyDecision('deny',`[spec-dev guard] ${error.message} — resolve merge conflicts / git index issues before editing. / 请先解决合并冲突或 Git 索引异常后再编辑。`);
+      process.exitCode=0;
+    }else{
+      process.stderr.write(`[spec-dev guard] 漂移守卫执行异常，已放行（请检查守卫脚本）：${error.message}\n`);
+      agyDecision('allow');
+      process.exitCode=0;
+    }
+  }else if(error instanceof GuardFailure){output('[spec-dev guard] '+error.message+'\n');process.exitCode=blockedCode();}
   else warn('漂移守卫执行异常，已放行（请检查守卫脚本）：'+error.message);
 }
 if(warnOnly){
   process.exitCode=0;
   if(notices.length)console.log(JSON.stringify({systemMessage:'spec-dev Stop audit (advisory / 仅提醒):\n'+notices.join('\n')}));
 }
-function extractHookPayload(raw) {
-  if (!raw.trim()) return { cwd: null, files: [] };
+function extractHookPayload(raw, isAgy = false) {
+  if (!raw.trim()) return { cwd: null, workspacePaths: [], files: [] };
   let json;
   try {
     json = JSON.parse(raw);
   } catch {
-    return { cwd: null, files: [] };
+    return { cwd: null, workspacePaths: [], files: [] };
   }
-  const cwd = typeof json?.cwd === "string" && json.cwd.trim() ? json.cwd : null;
+  const cwd = typeof json?.cwd === "string" && json.cwd.trim() ? json.cwd.trim() : null;
+  const workspacePaths = Array.isArray(json?.workspacePaths)
+    ? json.workspacePaths.filter((p) => typeof p === "string" && p.trim()).map((p) => p.trim())
+    : [];
   const out = new Set();
+
+  if (isAgy) {
+    const toolCall = json?.toolCall && typeof json.toolCall === "object" ? json.toolCall : null;
+    const toolName =
+      typeof toolCall?.name === "string"
+        ? toolCall.name.trim()
+        : typeof json?.tool_name === "string"
+          ? json.tool_name.trim()
+          : "";
+    const toolArgs = toolCall?.args ?? json?.tool_input ?? null;
+    const walkKeys = (node, keys) => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) return node.forEach((item) => walkKeys(item, keys));
+      for (const [k, v] of Object.entries(node)) {
+        if (keys.includes(k) && typeof v === "string" && v.trim()) out.add(v.trim());
+        else walkKeys(v, keys);
+      }
+    };
+    if (toolName === "write_file" || toolName === "edit_file") {
+      // 现行官方写工具主契约：Path 为主字段
+      walkKeys(toolArgs, ["Path"]);
+    } else if (/^(?:write_to_file|replace_file_content|multi_replace_file_content)$/.test(toolName)) {
+      // 退役旧工具兼容分支
+      walkKeys(toolArgs, ["Path", "TargetFile", "file_path", "filePath", "path", "target_file"]);
+    }
+    return { cwd, workspacePaths, files: [...out] };
+  }
+
   // Codex exposes apply_patch (and shell patch commands) in tool_input.command.
   // Only scan patch directives when an explicit Begin Patch header is present.
   const cmd = json?.tool_input?.command;
@@ -191,11 +324,11 @@ function extractHookPayload(raw) {
   } else {
     walk(json?.tool_input ?? json);
   }
-  return { cwd, files: [...out] };
+  return { cwd, workspacePaths, files: [...out] };
 }
 
 
-function report(violations) {
+function formatReport(violations) {
   const R = (s) => `\x1b[31m${s}\x1b[0m`;
   const B = (s) => `\x1b[1m${s}\x1b[0m`;
   const lines = [];
@@ -215,12 +348,16 @@ function report(violations) {
   lines.push(`  4) If the spec is obsolete, set its frontmatter ${B("status")} to superseded AND fill ${B("superseded_by")} with the successor spec path (repo-root-relative; write a lightweight REMOVED-only successor spec if the feature is simply deleted). / 该 spec 已作废时，把其 frontmatter 的 status 改为 superseded 并同时填写 superseded_by 指向后继 spec（仓库根相对路径；特性纯删除时先写一份仅含 REMOVED 的轻量后继 spec）。`);
   lines.push("");
   lines.push(`  This applies without the spec-dev plugin too: artifacts live in .spec-dev/<date-feature>/; changing code means syncing the sibling spec. / 未安装 spec-dev 插件也应遵守：产物在 .spec-dev/<日期-特性>/，改代码即需同步同目录 spec。`);
-  output(lines.join("\n") + "\n");
+  return lines.join("\n") + "\n";
+}
+
+function report(violations) {
+  output(formatReport(violations));
 }
 
 function usage() {
   process.stderr.write(
-    "Usage / 用法: check-spec-drift.mjs --staged | --range <A>..<B> | --push | --files <f…> | --hook | --worktree [--warn-only]\n",
+    "Usage / 用法: check-spec-drift.mjs --staged | --range <A>..<B> | --push | --files <f…> | --hook [--host default|antigravity] | --worktree [--warn-only]\n",
   );
   process.exit(2);
 }
