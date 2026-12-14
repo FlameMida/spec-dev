@@ -1,0 +1,40 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "spec-dev",
+  "displayName": "Spec Dev",
+  "version": "9.4.0",
+  "description": "中英双语的设计→计划→执行 skill 管线、全能验收、领域建模、实时搜索与 wtf 终端图解。覆盖 exploring、requirement-analysis、writing-plans、executing-plans、visual-preview、using-git-worktrees、test-driven-development、ddd-lifecycle、acceptance-qa、quick-fix、clarifying、wtf 与 anysearch。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Use requirement-analysis to design this feature and produce a one-page spec / 使用 requirement-analysis 澄清并设计这个功能，产出一页 spec",
+    "Use writing-plans and executing-plans to turn the approved spec into a TDD implementation / 使用 writing-plans 和 executing-plans 按批准的 spec 拆解并 TDD 实施",
+    "Use quick-fix, exploring, acceptance-qa, or wtf to diagnose, explore, verify, or explain this topic / 使用 quick-fix、exploring、acceptance-qa 或 wtf 处理修复、探索、验收或大白话图解"
+  ],
+  "author": {
+    "name": "FlameMida",
+    "url": "https://github.com/FlameMida"
+  },
+  "homepage": "https://github.com/FlameMida/spec-dev",
+  "repository": "https://github.com/FlameMida/spec-dev",
+  "license": "MIT",
+  "keywords": [
+    "antigravity",
+    "agy",
+    "plugins",
+    "skills",
+    "spec-dev",
+    "exploring",
+    "requirement-analysis",
+    "writing-plans",
+    "executing-plans",
+    "visual-preview",
+    "using-git-worktrees",
+    "test-driven-development",
+    "ddd-lifecycle",
+    "acceptance-qa",
+    "quick-fix",
+    "clarifying",
+    "wtf",
+    "anysearch"
+  ]
+}

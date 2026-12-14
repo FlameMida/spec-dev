@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,26 +88,233 @@ test("validate 支持 integer、运行期值类型子约束、Object.hasOwn 与�
   assert.deepEqual(validateFileAgainstSchema("agent-plugin-1.0.0", path.join(repoRoot, "plugin.json")), []);
 });
 
+const VALID_SVG_128 = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" fill="#2563EB"/></svg>\n';
+
+function createCheckPluginFixture(t, overrides = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), "check-plugin-schema-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const put = (rel, body) => {
+    const p = path.join(dir, rel);
+    mkdirSync(path.dirname(p), { recursive: true });
+    writeFileSync(p, body);
+  };
+  const rootPlugin = overrides.rootPlugin ?? { ...good, version: "1.0.0" };
+  const agyPlugin = overrides.agyPlugin ?? {
+    $schema: "https://antigravity.google/schemas/v1/plugin.json",
+    name: "spec-dev",
+    displayName: "Spec Dev",
+    version: "1.0.0",
+    description: "Spec-driven development plugin",
+    logo: "assets/logo.svg",
+    suggestedPrompts: ["Prompt 1", "Prompt 2", "Prompt 3"],
+    author: { name: "FlameMida", url: "https://github.com/FlameMida" },
+    license: "MIT",
+    keywords: ["spec-dev"],
+  };
+  put("plugin.json", JSON.stringify(rootPlugin, null, 2) + "\n");
+  put(".claude-plugin/plugin.json", JSON.stringify({ name: "spec-dev", version: "1.0.0" }));
+  put(".claude-plugin/marketplace.json", JSON.stringify({ metadata: { version: "1.0.0" }, plugins: [{ name: "spec-dev", skills: ["./skills/demo"] }] }));
+  put(".codex-plugin/plugin.json", JSON.stringify({ name: "spec-dev", version: "1.0.0" }));
+  put(".antigravity-plugin/plugin.json", JSON.stringify(agyPlugin, null, 2) + "\n");
+  put("package.json", JSON.stringify({ name: "spec-dev", version: "1.0.0" }));
+  put("skills/demo/SKILL.md", "---\nname: demo\ndescription: demo\n---\n# Demo\n");
+  if (overrides.logoContent !== null) {
+    put(overrides.logoFile ?? "assets/logo.svg", overrides.logoContent ?? VALID_SVG_128);
+  }
+  if (overrides.extraFiles) {
+    for (const [rel, body] of Object.entries(overrides.extraFiles)) {
+      put(rel, body);
+    }
+  }
+  return dir;
+}
+
 test("check-plugin.mjs --root 无条件调用 agent-plugin-1.0.0 校验根级 plugin.json", (t) => {
   for (const badPlugin of [
     { ...good, name: "Bad Name!!", version: "1.0.0" },
     { ...good, version: "1.0.0", unexpectedTopLevel: true },
   ]) {
-    const dir = mkdtempSync(path.join(tmpdir(), "check-plugin-schema-"));
-    t.after(() => rmSync(dir, { recursive: true, force: true }));
-    const put = (rel, body) => {
-      const p = path.join(dir, rel);
-      mkdirSync(path.dirname(p), { recursive: true });
-      writeFileSync(p, body);
-    };
-    put("plugin.json", JSON.stringify(badPlugin, null, 2) + "\n");
-    put(".claude-plugin/plugin.json", JSON.stringify({ name: "spec-dev", version: "1.0.0" }));
-    put(".claude-plugin/marketplace.json", JSON.stringify({ metadata: { version: "1.0.0" }, plugins: [{ name: "spec-dev", skills: ["./skills/demo"] }] }));
-    put(".codex-plugin/plugin.json", JSON.stringify({ name: "spec-dev", version: "1.0.0" }));
-    put("package.json", JSON.stringify({ name: "spec-dev", version: "1.0.0" }));
-    put("skills/demo/SKILL.md", "---\nname: demo\ndescription: demo\n---\n# Demo\n");
+    const dir = createCheckPluginFixture(t, { rootPlugin: badPlugin });
     const res = spawnSync(process.execPath, [path.join(repoRoot, "scripts/check-plugin.mjs"), "--root", dir], { encoding: "utf8" });
     assert.notEqual(res.status, 0, `invalid plugin.json must fail check-plugin.mjs: ${JSON.stringify(badPlugin)}`);
+  }
+});
+
+test("validate 支持 anyOf 与 oneOf 组合关键字", () => {
+  const authorSchema = {
+    anyOf: [
+      { type: "string" },
+      {
+        type: "object",
+        additionalProperties: false,
+        properties: { name: { type: "string" }, url: { type: "string" } },
+      },
+    ],
+  };
+  let errors = [];
+  validate("FlameMida", authorSchema, "$.author", errors);
+  assert.deepEqual(errors, []);
+
+  errors = [];
+  validate({ name: "FlameMida", url: "https://github.com/FlameMida" }, authorSchema, "$.author", errors);
+  assert.deepEqual(errors, []);
+
+  errors = [];
+  validate(42, authorSchema, "$.author", errors);
+  assert.ok(errors.length > 0, "anyOf must reject number");
+
+  errors = [];
+  validate({ name: "FlameMida", unknown: true }, authorSchema, "$.author", errors);
+  assert.ok(errors.length > 0, "anyOf must reject object with unknown key");
+
+  const skillsSchema = {
+    oneOf: [
+      { type: "string", pattern: "\\S" },
+      { type: "array", items: { type: "string", pattern: "\\S" } },
+    ],
+  };
+  errors = [];
+  validate("./extra-skills", skillsSchema, "$.skills", errors);
+  assert.deepEqual(errors, []);
+
+  errors = [];
+  validate(["./a", "./b"], skillsSchema, "$.skills", errors);
+  assert.deepEqual(errors, []);
+
+  for (const bad of [123, "", [""]]) {
+    errors = [];
+    validate(bad, skillsSchema, "$.skills", errors);
+    assert.ok(errors.length > 0, `oneOf must reject ${JSON.stringify(bad)}`);
+  }
+
+  // 显式 oneOf 命中 0 分支或同时命中 2 分支时均报错
+  const overlapOneOf = {
+    oneOf: [
+      { type: "number", minimum: 0 },
+      { type: "number", maximum: 10 },
+    ],
+  };
+  errors = [];
+  validate(5, overlapOneOf, "$.x", errors);
+  assert.ok(errors.length > 0, "oneOf matching 2 branches must fail");
+
+  errors = [];
+  validate("not-a-number", overlapOneOf, "$.x", errors);
+  assert.ok(errors.length > 0, "oneOf matching 0 branches must fail");
+
+  // 无参数帮助文本包含 anyOf 与 oneOf
+  const usage = spawnSync(process.execPath, [script], { encoding: "utf8" });
+  assert.equal(usage.status, 2);
+  assert.match(usage.stdout, /\banyOf\b/);
+  assert.match(usage.stdout, /\boneOf\b/);
+});
+
+test("Scenario: 六处清单版本同步、官方 Schema 与 Marketplace 附加校验", (t) => {
+  // 1. 官方原始 Schema 层
+  const realAgyPath = path.join(repoRoot, ".antigravity-plugin", "plugin.json");
+  assert.ok(existsSync(realAgyPath), ".antigravity-plugin/plugin.json must exist");
+  assert.deepEqual(validateFileAgainstSchema("antigravity-plugin-1.0.0", realAgyPath), []);
+
+  const writeTempJson = (obj) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "agy-schema-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "plugin.json");
+    writeFileSync(file, JSON.stringify(obj, null, 2) + "\n");
+    return file;
+  };
+
+  for (const invalid of [
+    { name: "bad/name" },
+    { name: "ok-name", suggestedPrompts: ["a", "b", "c", "d"] },
+    { name: "ok-name", logo: "https://example.com/logo.png" },
+    { name: "ok-name", logo: "assets/logo.txt" },
+    { name: "ok-name", unexpectedTopLevel: true },
+  ]) {
+    const errs = validateFileAgainstSchema("antigravity-plugin-1.0.0", writeTempJson(invalid));
+    assert.ok(errs.length > 0, `official schema must reject ${JSON.stringify(invalid)}`);
+  }
+
+  // 官方快照保持上游语义：允许 Spec_Dev 与 skills: []
+  assert.deepEqual(
+    validateFileAgainstSchema("antigravity-plugin-1.0.0", writeTempJson({ name: "Spec_Dev", skills: [] })),
+    [],
+    "official schema snapshot must preserve upstream name pattern and empty skills array allowance",
+  );
+
+  // 2. 通用 Marketplace + 本插件专属层（先跑合法基线）
+  const baseDir = createCheckPluginFixture(t);
+  const baseRes = spawnSync(process.execPath, [path.join(repoRoot, "scripts/check-plugin.mjs"), "--root", baseDir], { encoding: "utf8" });
+  assert.equal(baseRes.status, 0, `valid baseline fixture must pass:\n${baseRes.stderr || baseRes.stdout}`);
+
+  const baseAgy = JSON.parse(readFileSync(path.join(baseDir, ".antigravity-plugin/plugin.json"), "utf8"));
+  const mutations = [
+    {
+      label: "name violates strict kebab-case",
+      opts: { agyPlugin: { ...baseAgy, name: "Spec_Dev" } },
+      pattern: /kebab-case|name/i,
+    },
+    {
+      label: "author missing non-empty author.name",
+      opts: { agyPlugin: { ...baseAgy, author: {} } },
+      pattern: /author/i,
+    },
+    {
+      label: "suggestedPrompts has 4 items",
+      opts: { agyPlugin: { ...baseAgy, suggestedPrompts: ["1", "2", "3", "4"] } },
+      pattern: /suggestedPrompts/i,
+    },
+    {
+      label: "spec-dev suggestedPrompts has only 2 items",
+      opts: { agyPlugin: { ...baseAgy, suggestedPrompts: ["1", "2"] } },
+      pattern: /suggestedPrompts.*3|3.*suggestedPrompts/i,
+    },
+    {
+      label: "spec-dev logo is not fixed assets/logo.svg",
+      opts: {
+        agyPlugin: { ...baseAgy, logo: "assets/other.svg" },
+        extraFiles: { "assets/other.svg": VALID_SVG_128 },
+      },
+      pattern: /assets\/logo\.svg/i,
+    },
+    {
+      label: "logo is non-.svg (.png)",
+      opts: {
+        agyPlugin: { ...baseAgy, name: "demo-plugin", logo: "assets/logo.png" },
+        extraFiles: { "assets/logo.png": "not-an-svg" },
+      },
+      pattern: /\.svg|logo/i,
+    },
+    {
+      label: "logo traverses outside plugin root",
+      opts: { agyPlugin: { ...baseAgy, name: "demo-plugin", logo: "../escape.svg" } },
+      pattern: /logo|escape|outside|relative/i,
+    },
+    {
+      label: "logo points to nonexistent file",
+      opts: { logoContent: null },
+      pattern: /logo.*exist|missing|not found/i,
+    },
+    {
+      label: "logo SVG is non-square (200x100)",
+      opts: {
+        logoContent: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100"/></svg>\n',
+      },
+      pattern: /1:1|square|viewBox/i,
+    },
+    {
+      label: "logo SVG is too small (64x64)",
+      opts: {
+        logoContent: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64"/></svg>\n',
+      },
+      pattern: /128|viewBox/i,
+    },
+  ];
+
+  for (const { label, opts, pattern } of mutations) {
+    const dir = createCheckPluginFixture(t, opts);
+    const res = spawnSync(process.execPath, [path.join(repoRoot, "scripts/check-plugin.mjs"), "--root", dir], { encoding: "utf8" });
+    assert.notEqual(res.status, 0, `${label}: check-plugin.mjs must fail`);
+    assert.match(res.stderr, pattern, `${label}: expected diagnostic matching ${pattern}, got:\n${res.stderr}`);
   }
 });
 
@@ -115,7 +322,15 @@ test("validate-output.mjs 经由软链路径作为 CLI 启动时仍正常执行 
   const dir = mkdtempSync(path.join(tmpdir(), "vo-symlink-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const link = path.join(dir, "validate-output-link.mjs");
-  symlinkSync(script, link);
+  try {
+    symlinkSync(script, link);
+  } catch (err) {
+    if (process.platform === "win32" && err?.code === "EPERM") {
+      t.skip("Windows environment lacks symlink privilege (EPERM)");
+      return;
+    }
+    throw err;
+  }
   const res = spawnSync(process.execPath, [link, "agent-plugin-1.0.0", path.join(repoRoot, "plugin.json")], { encoding: "utf8" });
   assert.equal(res.status, 0, res.stderr);
   assert.equal(JSON.parse(res.stdout).ok, true);

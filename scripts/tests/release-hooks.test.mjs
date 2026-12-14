@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
   !key.startsWith('GIT_') && !key.startsWith('SPEC_DEV_') && !['SKIP_RELEASE_HOOK', 'SKIP_CODEX_PACKAGE_HOOK', 'RELEASE_HOOK_RUNNING'].includes(key)));
-const versionFiles = ['.claude-plugin/plugin.json', '.claude-plugin/marketplace.json', '.codex-plugin/plugin.json', 'plugin.json', 'package.json', 'CHANGELOG.md'];
+const versionFiles = ['.claude-plugin/plugin.json', '.claude-plugin/marketplace.json', '.codex-plugin/plugin.json', '.antigravity-plugin/plugin.json', 'plugin.json', 'package.json', 'CHANGELOG.md'];
 
 function fixture(t) {
   const outer = mkdtempSync(path.join(os.tmpdir(), 'spec-dev-release-'));
@@ -94,6 +94,7 @@ test('explicit release validates the package and creates a separate release comm
   assert.equal(f.git('rev-parse', 'v1.0.1^{commit}'), f.git('rev-parse', 'HEAD'));
   assert.equal(f.git('cat-file', '-t', 'v1.0.1'), 'tag');
   assert.equal(JSON.parse(readFileSync(path.join(f.dir, 'plugin.json'), 'utf8')).version, '1.0.1');
+  assert.equal(JSON.parse(readFileSync(path.join(f.dir, '.antigravity-plugin/plugin.json'), 'utf8')).version, '1.0.1');
   assert.deepEqual(f.calls(), [
     { name: 'check-plugin', args: ['--codex-validate'] }, { name: 'check-plugin', args: [] },
     { name: 'validate-skills', args: [] }, { name: 'check-openai-sync', args: [] },
@@ -145,6 +146,17 @@ test('check-plugin --root ignores symlinks inside .worktrees, .spec-dev, and .pi
     plugins: [{ name: 'spec-dev', skills: ['./skills/demo'] }],
   }, null, 2) + '\n');
   put('.codex-plugin/plugin.json', JSON.stringify({ name: 'demo-plugin', version: '1.0.0' }, null, 2) + '\n');
+  put('.antigravity-plugin/plugin.json', JSON.stringify({
+    $schema: 'https://antigravity.google/schemas/v1/plugin.json',
+    name: 'demo-plugin',
+    displayName: 'Demo Plugin',
+    version: '1.0.0',
+    description: 'Demo plugin for check-plugin test',
+    logo: 'assets/logo.svg',
+    suggestedPrompts: ['Try demo plugin'],
+    author: { name: 'Test' },
+  }, null, 2) + '\n');
+  put('assets/logo.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" fill="#2563EB"/></svg>\n');
   put('package.json', JSON.stringify({ name: 'demo-plugin', version: '1.0.0' }, null, 2) + '\n');
   put('skills/demo/SKILL.md', '---\nname: demo\ndescription: demo\n---\n# Demo\n');
   for (const ignored of ['.worktrees/demo', '.spec-dev/tmp', '.pi/cache']) {

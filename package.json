@@ -8,8 +8,10 @@
   },
   "files": [
     ".agents/",
+    ".antigravity-plugin/",
     ".claude-plugin/",
     ".codex-plugin/",
+    "assets/logo.svg",
     "assets/readme/",
     "commands/",
     "guardrail/",

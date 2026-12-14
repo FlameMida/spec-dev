@@ -79,7 +79,7 @@
   - `validateFileAgainstSchema("antigravity-plugin-1.0.0", filePath) -> Array<{path, expected, actual}>`
   - `.antigravity-plugin/plugin.json`（含 `name`/`displayName`/`version`/`description`/`logo`/`suggestedPrompts`/`author`/`homepage`/`repository`/`license`/`keywords`）与 `assets/logo.svg`（1:1 方形 `viewBox="0 0 128 128"`）
 
-- [ ] **步骤 1：写失败测试**
+- [x] **步骤 1：写失败测试**
 
   1. `scripts/tests/validate-keywords.test.mjs`：
      - 新增 `validate 支持 anyOf 与 oneOf 组合关键字`：测 `author` 的 `anyOf` 接受字符串或合法 `{name, url}` 对象、拒绝数字或带未知键对象；测 `skills` 的 `oneOf` 接受非空字符串或非空字符串数组、拒绝数字、空串 `""` 与含空白项 `[""]`；另测显式 `oneOf` 命中 0 分支或同时命中 2 分支时均报错；同时断言运行无参数 `node scripts/validate-output.mjs` 的帮助输出包含 `anyOf` 与 `oneOf`；
@@ -105,7 +105,7 @@
   4. `scripts/tests/release-hooks.test.mjs`：
      - 将 `versionFiles` 补入 `.antigravity-plugin/plugin.json`，并在 `explicit release` 中断言 `.antigravity-plugin/plugin.json` 版本同步升至 `1.0.1`，在 `check-plugin --root` 夹具补入合法 `.antigravity-plugin/plugin.json`（含展示字段）与合法 1:1 `assets/logo.svg`。
 
-- [ ] **步骤 2：确认有效红**
+- [x] **步骤 2：确认有效红**
 
   运行：`node --test scripts/tests/validate-keywords.test.mjs scripts/tests/manifests.test.mjs scripts/tests/distribution.test.mjs scripts/tests/release-hooks.test.mjs`
   预期（逐 Scenario）：
@@ -115,7 +115,7 @@
   - `Scenario: portable 与 git 分发包均原生保留 Antigravity 清单与图标`：`npm pack` 文件列表缺少新文件断言失败；
   - `release-hooks.test.mjs`：`.antigravity-plugin/plugin.json` 仍为 `1.0.0` 而非 `1.0.1`。
 
-- [ ] **步骤 3：最小实现**
+- [x] **步骤 3：最小实现**
 
   - 在 `scripts/validate-output.mjs` 的 `validate()` 中新增 `anyOf`（至少 1 个子 schema 零错误）与 `oneOf`（恰有 1 个子 schema 零错误）支持，同步更新 `printUsage()` 关键字列表；在 `scripts/schemas/antigravity-plugin-1.0.0.json` **原样落盘**官方 `https://antigravity.google/schemas/v1/plugin.json` 快照（不做删改），并在 `scripts/schemas/README.md` 同步关键字表与 `## 契约清单`。
   - 创建 1:1 简洁双主题可读矢量图标 `assets/logo.svg`（`viewBox="0 0 128 128"`，带约 10% 透明留白，深浅背景清晰可辨）。
@@ -127,16 +127,16 @@
     3. **本插件专属层**：当 `manifest.name === "spec-dev"` 时，额外强制 `logo === "assets/logo.svg"` 与 `suggestedPrompts.length === 3`。
   - 更新 `scripts/release.mjs`：将 `.antigravity-plugin/plugin.json` 加入 `versionedFiles` 并调用 `writeVersionField(agyPluginJsonPath, ["version"], current, next)`。
 
-- [ ] **步骤 4：确认绿并跑快检**
+- [x] **步骤 4：确认绿并跑快检**
 
   运行：`node --test scripts/tests/validate-keywords.test.mjs scripts/tests/manifests.test.mjs scripts/tests/distribution.test.mjs scripts/tests/release-hooks.test.mjs scripts/tests/plugin-root.test.mjs && node scripts/check-plugin.mjs && node scripts/validate-skills.mjs --size-only && node scripts/check-openai-sync.mjs`
   预期：全部通过。
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
   `git commit -m "feat(antigravity): 新增 Antigravity 清单、图标、schema 校验与六处版本同步"`
 
-红转绿记录：
+红转绿记录：先行红绿。红：`node --test scripts/tests/validate-keywords.test.mjs scripts/tests/manifests.test.mjs scripts/tests/distribution.test.mjs scripts/tests/release-hooks.test.mjs` 7 项新增/更新用例到达目标断言失败（`anyOf must reject number`、`.antigravity-plugin/plugin.json must exist`、`missing runtime file`、`release` 后 `.antigravity-plugin/plugin.json` 仍为 `1.0.0`）。绿：补齐实现后 40/40 通过，三项静态校验全部通过。
 
 ---
 

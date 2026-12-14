@@ -48,6 +48,7 @@ if (codexValidate && repoRoot !== defaultRoot) {
 try {
   assertManifestVersionsInSync();
   assertRootPluginSchema();
+  assertAntigravityPluginSchema();
   assertSkillsListedInMarketplace();
   assertNoSymlinks(repoRoot);
   console.log("Plugin package checks passed.");
@@ -63,7 +64,7 @@ try {
 function printUsage() {
   console.log(`Usage: node scripts/check-plugin.mjs [--root <dir>] [--codex-validate]
 
-Verifies that the five plugin manifests share the same version and that the
+Verifies that the six plugin manifests share the same version and that the
 plugin package contains no symlinks.
 
 Options:
@@ -71,7 +72,7 @@ Options:
   --codex-validate   Install the Git distribution in isolated Codex state, then verify hooks/list and plugin/read without trusting or running hooks.`);
 }
 
-// 三份清单各自面向 Claude marketplace、Claude 插件、Codex 插件，版本号必须一致
+// 六份清单各自面向 Claude marketplace、Claude 插件、Codex 插件、Antigravity 插件、Agent Plugins 1.0.0 与 Pi 分发，版本号必须一致
 function assertManifestVersionsInSync() {
   const versionSources = [
     {
@@ -85,6 +86,10 @@ function assertManifestVersionsInSync() {
     {
       label: ".codex-plugin/plugin.json (version)",
       version: readJson(path.join(repoRoot, ".codex-plugin", "plugin.json")).version,
+    },
+    {
+      label: ".antigravity-plugin/plugin.json (version)",
+      version: readJson(path.join(repoRoot, ".antigravity-plugin", "plugin.json")).version,
     },
     {
       label: "plugin.json (version, Agent plugins 1.0.0)",
@@ -119,6 +124,102 @@ function assertRootPluginSchema() {
         .map((e) => `- ${e.path}: expected ${e.expected}, got ${e.actual}`)
         .join("\n")}`,
     );
+  }
+}
+
+function assertAntigravityPluginSchema() {
+  const agyManifestPath = path.join(repoRoot, ".antigravity-plugin", "plugin.json");
+  // 1. 官方原始 Schema 层
+  const errors = validateFileAgainstSchema("antigravity-plugin-1.0.0", agyManifestPath);
+  if (errors.length > 0) {
+    throw new Error(
+      `.antigravity-plugin/plugin.json failed antigravity-plugin-1.0.0 schema validation:\n${errors
+        .map((e) => `- ${e.path}: expected ${e.expected}, got ${e.actual}`)
+        .join("\n")}`,
+    );
+  }
+
+  // 2. 通用 Marketplace 附加校验层
+  const manifest = readJson(agyManifestPath);
+  const problems = [];
+
+  if (typeof manifest.name !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(manifest.name)) {
+    problems.push(`name must be strict lowercase kebab-case (^[a-z0-9]+(-[a-z0-9]+)*$), got ${JSON.stringify(manifest.name)}`);
+  }
+  if (typeof manifest.displayName !== "string" || manifest.displayName.trim().length === 0) {
+    problems.push("displayName must be a non-empty string");
+  }
+  if (typeof manifest.description !== "string" || manifest.description.trim().length === 0) {
+    problems.push("description must be a non-empty string");
+  }
+  const authorOk =
+    (typeof manifest.author === "string" && manifest.author.trim().length > 0) ||
+    (manifest.author &&
+      typeof manifest.author === "object" &&
+      !Array.isArray(manifest.author) &&
+      typeof manifest.author.name === "string" &&
+      manifest.author.name.trim().length > 0);
+  if (!authorOk) {
+    problems.push("author must be a non-empty string or an object with a non-empty author.name");
+  }
+  if (
+    !Array.isArray(manifest.suggestedPrompts) ||
+    manifest.suggestedPrompts.length < 1 ||
+    manifest.suggestedPrompts.length > 3 ||
+    manifest.suggestedPrompts.some((p) => typeof p !== "string" || p.trim().length === 0)
+  ) {
+    problems.push("suggestedPrompts must be an array of 1 to 3 non-empty strings");
+  }
+
+  const logo = manifest.logo;
+  if (typeof logo !== "string" || logo.trim().length === 0) {
+    problems.push("logo must be a plugin-root-relative .svg path");
+  } else if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(logo) || path.isAbsolute(logo) || logo.startsWith("/") || logo.startsWith("\\")) {
+    problems.push(`logo must be a relative local path inside plugin root (not URL or absolute path), got ${JSON.stringify(logo)}`);
+  } else if (!/\.svg$/i.test(logo)) {
+    problems.push(`logo must be a local .svg file, got ${JSON.stringify(logo)}`);
+  } else {
+    const resolvedLogo = path.resolve(repoRoot, logo);
+    const relLogo = path.relative(repoRoot, resolvedLogo);
+    if (!relLogo || relLogo === ".." || relLogo.startsWith(`..${path.sep}`) || path.isAbsolute(relLogo)) {
+      problems.push(`logo path must stay within plugin root (no traversal), got ${JSON.stringify(logo)}`);
+    } else if (!existsSync(resolvedLogo) || !lstatSync(resolvedLogo).isFile()) {
+      problems.push(`logo file does not exist: ${logo}`);
+    } else {
+      const svgText = readFileSync(resolvedLogo, "utf8");
+      if (!/<svg\b/i.test(svgText)) {
+        problems.push(`logo ${logo} must contain an <svg root element`);
+      } else {
+        const vbMatch = svgText.match(/\bviewBox\s*=\s*["']([^"']+)["']/i);
+        if (!vbMatch) {
+          problems.push(`logo ${logo} must define a viewBox attribute`);
+        } else {
+          const parts = vbMatch[1].trim().split(/[\s,]+/).map(Number);
+          const [, , width, height] = parts;
+          if (parts.length !== 4 || !Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+            problems.push(`logo ${logo} has invalid viewBox: ${JSON.stringify(vbMatch[1])}`);
+          } else if (width !== height) {
+            problems.push(`logo ${logo} must be 1:1 square (viewBox width === height), got ${width}x${height}`);
+          } else if (width < 128) {
+            problems.push(`logo ${logo} viewBox size must be >= 128, got ${width}x${height}`);
+          }
+        }
+      }
+    }
+  }
+
+  // 3. 本插件专属层（spec-dev）
+  if (manifest.name === "spec-dev") {
+    if (manifest.logo !== "assets/logo.svg") {
+      problems.push(`spec-dev logo must be fixed to "assets/logo.svg", got ${JSON.stringify(manifest.logo)}`);
+    }
+    if (!Array.isArray(manifest.suggestedPrompts) || manifest.suggestedPrompts.length !== 3) {
+      problems.push(`spec-dev suggestedPrompts must contain exactly 3 items, got ${Array.isArray(manifest.suggestedPrompts) ? manifest.suggestedPrompts.length : 0}`);
+    }
+  }
+
+  if (problems.length > 0) {
+    throw new Error(`.antigravity-plugin/plugin.json failed Marketplace/plugin checks:\n- ${problems.join("\n- ")}`);
   }
 }
 

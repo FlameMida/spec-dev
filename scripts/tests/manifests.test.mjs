@@ -28,15 +28,51 @@ test("package.json 声明 pi.skills 指向 skills/", () => {
   assert.deepEqual(p.pi.skills, ["./skills"]);
 });
 
-test("五处版本号一致", () => {
+test("六处版本号一致", () => {
+  const agyPath = path.join(repoRoot, ".antigravity-plugin/plugin.json");
+  assert.ok(existsSync(agyPath), ".antigravity-plugin/plugin.json 必须存在");
   const versions = [
     readJson(".claude-plugin/plugin.json").version,
     readJson(".claude-plugin/marketplace.json").metadata.version,
     readJson(".codex-plugin/plugin.json").version,
+    readJson(".antigravity-plugin/plugin.json").version,
     readJson("plugin.json").version,
     readJson("package.json").version,
   ];
   assert.equal(new Set(versions).size, 1, `版本不一致: ${versions.join(", ")}`);
+});
+
+test("Antigravity 清单具备 Marketplace 必需展示字段与本地 1:1 图标", () => {
+  const agyPath = path.join(repoRoot, ".antigravity-plugin/plugin.json");
+  const logoPath = path.join(repoRoot, "assets/logo.svg");
+  assert.ok(existsSync(agyPath), ".antigravity-plugin/plugin.json 必须存在");
+  assert.ok(existsSync(logoPath), "assets/logo.svg 必须存在");
+
+  const agy = readJson(".antigravity-plugin/plugin.json");
+  assert.equal(agy.$schema, "https://antigravity.google/schemas/v1/plugin.json");
+  assert.equal(agy.name, "spec-dev");
+  assert.match(agy.name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+  assert.ok(typeof agy.displayName === "string" && agy.displayName.trim().length > 0, "displayName 必填");
+  assert.ok(typeof agy.description === "string" && agy.description.trim().length > 0, "description 必填");
+  assert.equal(agy.logo, "assets/logo.svg");
+  assert.ok(Array.isArray(agy.suggestedPrompts) && agy.suggestedPrompts.length === 3, "suggestedPrompts 须为恰好 3 条");
+  for (const prompt of agy.suggestedPrompts) {
+    assert.ok(typeof prompt === "string" && prompt.trim().length > 0, "suggestedPrompts 每条须为非空字符串");
+  }
+  assert.ok(typeof agy.author?.name === "string" && agy.author.name.trim().length > 0, "author.name 必填");
+  assert.ok(typeof agy.license === "string" && agy.license.trim().length > 0, "license 必填");
+  assert.ok(Array.isArray(agy.keywords) && agy.keywords.length > 0, "keywords 必填");
+
+  const svg = readFileSync(logoPath, "utf8");
+  assert.match(svg, /<svg\b/i, "assets/logo.svg 必须包含 <svg 根元素");
+  const vb = svg.match(/\bviewBox\s*=\s*["']([^"']+)["']/i);
+  assert.ok(vb, "assets/logo.svg 必须声明 viewBox");
+  const parts = vb[1].trim().split(/[\s,]+/).map(Number);
+  assert.equal(parts.length, 4, `viewBox 应为 4 个数值，实际: ${vb[1]}`);
+  const [, , width, height] = parts;
+  assert.ok(Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0, "viewBox 宽高须为正数");
+  assert.equal(width, height, `logo SVG 须为 1:1 方形，实际 ${width}x${height}`);
+  assert.ok(width >= 128, `logo SVG 边长须 >= 128，实际 ${width}`);
 });
 
 test("双端 plugin.json（含 Codex longDescription）完整覆盖磁盘全部 13 个 skill", () => {

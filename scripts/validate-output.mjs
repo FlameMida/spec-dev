@@ -56,7 +56,7 @@ function printUsage() {
 Validates a JSON file against scripts/schemas/<schema-name>.json.
 Supported schema subset: type (including integer), required, properties, items,
 enum, const, minimum, maximum, minItems, maxItems, minLength, maxLength, pattern,
-additionalProperties, if/then/else.
+additionalProperties, if/then/else, anyOf, oneOf.
 
 Output: {ok:true, schema, file} on success;
         {ok:false, schema, file, errors:[{path, expected, actual}]} and exit 1 on failure.`);
@@ -191,6 +191,39 @@ export function validate(value, schema, pathLabel = "$", errors = []) {
     const branch = condErrors.length === 0 ? schema.then : schema.else;
     if (branch) {
       validate(value, branch, pathLabel, errors);
+    }
+  }
+
+  // anyOf：至少有一个子 schema 零错误
+  if (Array.isArray(schema.anyOf)) {
+    const matched = schema.anyOf.some((branch) => {
+      const branchErrors = [];
+      validate(value, branch, pathLabel, branchErrors);
+      return branchErrors.length === 0;
+    });
+    if (!matched) {
+      errors.push({
+        path: pathLabel,
+        expected: `match at least one of ${schema.anyOf.length} anyOf schemas`,
+        actual: JSON.stringify(value),
+      });
+    }
+  }
+
+  // oneOf：恰好只有一个子 schema 零错误
+  if (Array.isArray(schema.oneOf)) {
+    let matches = 0;
+    for (const branch of schema.oneOf) {
+      const branchErrors = [];
+      validate(value, branch, pathLabel, branchErrors);
+      if (branchErrors.length === 0) matches += 1;
+    }
+    if (matches !== 1) {
+      errors.push({
+        path: pathLabel,
+        expected: `match exactly one of ${schema.oneOf.length} oneOf schemas`,
+        actual: `matched ${matches} (${JSON.stringify(value)})`,
+      });
     }
   }
 }
